@@ -1,0 +1,6 @@
+{
+  "appId": "com.kitbash.sculpt",
+  "appName": "Kitbash 3D",
+  "webDir": "www",
+  "android": { "allowMixedContent": true }
+}

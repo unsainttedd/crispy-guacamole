@@ -1,0 +1,2891 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#14161b" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Kitbash 3D" />
+  <title>3D Kitbash &amp; Sculpt Editor</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #14161b; color: #f8fafc; }
+    #canvas-wrap { width: 100%; height: 100%; position: relative; }
+
+    /* Bilah navigasi atas (Topbar) */
+    #topbar {
+      position: absolute; top: 10px; left: 10px; right: 10px; z-index: 15;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px; pointer-events: none; flex-wrap: wrap;
+    }
+    #topbar > * { pointer-events: auto; }
+    .pill-btn {
+      background: rgba(20, 22, 27, 0.90); backdrop-filter: blur(10px);
+      color: #f8fafc; border: 1px solid rgba(255,255,255,0.16); border-radius: 10px;
+      padding: 8px 10px; font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+    .pill-btn.primary { background: #2563eb; border-color: #3b82f6; color: #fff; }
+    .pill-btn.save { background: #16a34a; border-color: #22c55e; color: #fff; }
+    .pill-btn.arc { background: #7c3aed; border-color: #8b5cf6; color: #fff; }
+    .pill-btn.mode-active { background: #ea580c; border-color: #f97316; color: #fff; }
+    .pill-btn.install { background: #0f766e; border-color: #14b8a6; color: #fff; }
+    /* Petunjuk saat kanvas masih kosong */
+    #empty-hint {
+      position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      pointer-events: none; text-align: center; padding: 24px; z-index: 5;
+    }
+    #empty-hint h2 { font-size: 17px; margin-bottom: 8px; color: #f1f5f9; }
+    #empty-hint p { font-size: 12px; color: #94a3b8; max-width: 340px; line-height: 1.55; }
+
+    /* Panel kontrol bawah / samping */
+    #panel {
+      position: absolute; bottom: 10px; left: 10px; right: 10px; max-width: 480px; margin: 0 auto; z-index: 14;
+      background: rgba(20, 22, 27, 0.93); backdrop-filter: blur(12px);
+      border: 1px solid rgba(255,255,255,0.14); border-radius: 14px;
+      padding: 11px; box-shadow: 0 10px 30px rgba(0,0,0,0.55); max-height: 54vh; overflow-y: auto;
+    }
+    @media (min-width: 960px) {
+      #panel {
+        top: 56px; bottom: 14px; left: auto; right: 14px; width: 370px; max-width: 370px; max-height: none;
+      }
+    }
+    #panel.collapsed { display: none; }
+
+    /* Tab navigasi 4 mode */
+    .mode-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 9px; }
+    .mode-tab {
+      background: #232833; color: #cbd5e1; border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 8px; padding: 6px 3px; font-size: 10px; font-weight: 700; cursor: pointer;
+    }
+    .mode-tab.active { background: #3b82f6; border-color: #60a5fa; color: #fff; }
+
+    /* Daftar grup & bagian mesh */
+    .part-list { display: block; max-height: 240px; overflow-y: auto; padding-right: 2px; }
+    @media (min-width: 960px) {
+      .part-list { max-height: calc(100vh - 200px); }
+    }
+    .grp-box { border: 1px solid rgba(255,255,255,0.12); border-radius: 9px; overflow: hidden; background: #191d26; margin-bottom: 6px; }
+    .grp-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 6px 8px; background: #232834; font-size: 11px; font-weight: 700; user-select: none;
+    }
+    .grp-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+    .grp-body { padding: 5px; }
+    .grp-body.collapsed { display: none; }
+    .part-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      background: #1d212b; border: 1px solid rgba(255,255,255,0.07); border-radius: 7px; padding: 5px 8px;
+      font-size: 11px; cursor: pointer; margin-bottom: 4px;
+    }
+    .part-item.checked { border-color: #38bdf8; background: rgba(56, 189, 248, 0.16); }
+    .part-chk { width: 16px; height: 16px; accent-color: #38bdf8; cursor: pointer; flex-shrink: 0; }
+    .part-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+    .part-badge { font-size: 9px; padding: 1px 5px; border-radius: 4px; background: #312e81; color: #c7d2fe; flex-shrink: 0; }
+    .part-actions { display: flex; gap: 4px; }
+    .mini-btn {
+      background: #2b3140; color: #e2e8f0; border: none; border-radius: 6px;
+      padding: 4px 6px; font-size: 10px; font-weight: 700; cursor: pointer;
+    }
+    .mini-btn.del { background: #991b1b; color: #fecaca; }
+    .mini-btn.off { opacity: 0.45; }
+
+    /* Slider transformasi & kuas */
+    .sec-title { font-size: 10px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; margin: 7px 0 4px; }
+    .slider-row { display: grid; grid-template-columns: 74px 1fr 48px; align-items: center; gap: 8px; margin-bottom: 5px; font-size: 11px; }
+    .slider-row input[type="range"] { width: 100%; accent-color: #3b82f6; }
+    .val { text-align: right; font-variant-numeric: tabular-nums; font-size: 11px; color: #93c5fd; }
+
+    /* Hierarki Bone */
+    .bone-tree {
+      max-height: 150px; overflow-y: auto; background: #13161d; border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 8px; padding: 6px; font-size: 10px; color: #cbd5e1; font-family: monospace;
+    }
+    .bone-row { padding: 2px 0; white-space: nowrap; }
+
+    /* Baris tombol aksi */
+    .btn-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+    button.sm {
+      background: #262b36; color: #e8ecf2; border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 8px; padding: 6px 4px; font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    button.sm.active { background: #3b82f6; border-color: #60a5fa; color: #fff; }
+    button.sm.orange { background: #ea580c; border-color: #f97316; color: #fff; }
+
+    /* Notifikasi Toast */
+    #toast {
+      position: absolute; top: 56px; left: 50%; transform: translateX(-50%); z-index: 30;
+      background: #16a34a; color: #fff; padding: 8px 14px; border-radius: 9px; font-size: 12px; font-weight: 600;
+      display: none; box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+      max-width: calc(100vw - 24px); white-space: normal; word-break: break-word; text-align: center; line-height: 1.4;
+    }
+  </style>
+  <!-- Importmap untuk Three.js v0.160.0 dan Addons -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./lib/three/build/three.module.js",
+      "three/addons/": "./lib/three/examples/jsm/"
+    }
+  }
+  </script>
+  <!-- Pustaka JSZip untuk ekstraksi .zip -->
+  <script src="./lib/jszip.min.js"></script>
+  <!-- Pustaka 7z-wasm untuk ekstraksi .7z -->
+  <script src="./lib/7zz.umd.js"></script>
+</head>
+<body>
+  <!-- Pemilih file multi-format -->
+  <input id="file-input" type="file" accept=".glb,.gltf,.fbx,.obj,.pmx,.pmd,.xps,.mesh,.ascii,.buf,.arc,.mod,.zip,.rar,.7z,.png,.jpg,.jpeg,.tga,.dds,.bmp" multiple style="display:none;" />
+  <div id="toast"></div>
+  <script>
+    // Di APK, filter 'accept' berekstensi aneh bisa menyembunyikan file; buka semua tipe
+    (function(){ var c=window.Capacitor; if(c&&c.isNativePlatform&&c.isNativePlatform()){ var f=document.getElementById('file-input'); if(f) f.removeAttribute('accept'); } })();
+  </script>
+
+  <div id="canvas-wrap">
+    <!-- Petunjuk awal saat belum ada model -->
+    <div id="empty-hint">
+      <h2>3D Kitbash &amp; Sculpt Editor</h2>
+      <p>Tekan <b>+ Impor 3D</b> untuk memasukkan model (.glb, .gltf, .fbx, .obj, .pmx, .pmd, .xps, .mesh, .buf, .arc, .zip, .rar, .7z) beserta tekstur (.png, .jpg, .tga, .dds, .bmp).</p>
+    </div>
+
+    <!-- Topbar Kontrol Utama -->
+    <div id="topbar">
+      <div style="display:flex; gap:5px; flex-wrap:wrap;">
+        <button id="btn-import" class="pill-btn primary">+ Impor 3D</button>
+        <button id="btn-toggle-panel" class="pill-btn">Sembunyikan Panel</button>
+        <button id="btn-install-app" class="pill-btn install" style="display:none;">⬇ Install App</button>
+      </div>
+      <div style="display:flex; gap:5px; flex-wrap:wrap; justify-content:flex-end;">
+        <button id="btn-mode-cycle" class="pill-btn">Mode Kamera</button>
+        <button id="btn-focus" class="pill-btn">Fokus</button>
+        <button id="btn-save" class="pill-btn save">Simpan GLB</button>
+        <button id="btn-save-fbx" class="pill-btn save" style="background:#0284c7; border-color:#38bdf8;">Simpan FBX</button>
+        <button id="btn-save-arc" class="pill-btn arc" style="display:none;">Simpan ARC</button>
+      </div>
+    </div>
+
+    <!-- Panel Inspektor -->
+    <div id="panel">
+      <div class="mode-tabs">
+        <button class="mode-tab active" data-tab="parts">Daftar Bagian (☑)</button>
+        <button class="mode-tab" data-tab="edit">Kitbash &amp; Transform</button>
+        <button class="mode-tab" data-tab="sculpt">Sculpt</button>
+        <button class="mode-tab" data-tab="skel">Skeleton &amp; Cahaya</button>
+      </div>
+
+      <!-- Tab 1: Daftar Bagian (☑) -->
+      <div id="tab-parts">
+        <div style="display:flex; gap:5px; margin-bottom:6px; flex-wrap:wrap;">
+          <button id="btn-chk-all" class="sm" style="flex:1;">☑ Tampilkan Semua</button>
+          <button id="btn-hide-variants" class="sm" style="flex:1.2; background:#312e81; border-color:#6366f1; color:#e0e7ff;">🚫 Sembunyikan Opsional</button>
+          <button id="btn-chk-none" class="sm" style="flex:0.8;">☐ Kosong</button>
+        </div>
+        <div class="part-list" id="part-list"></div>
+      </div>
+
+      <!-- Tab 2: Kitbash & Transform -->
+      <div id="tab-edit" style="display:none;">
+        <div style="font-size:11px; color:#93c5fd; font-weight:700; margin-bottom:6px;" id="active-label">Ceklis bagian yang ingin diubah</div>
+        <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:5px; margin-bottom:6px;">
+          <button id="btn-gizmo-toggle" class="sm">🎯 Gizmo 3D: OFF</button>
+          <button id="btn-dup-part" class="sm">📑 Duplikat</button>
+          <button id="btn-del-part" class="sm" style="background:#991b1b; border-color:#ef4444; color:#fecaca;">🗑 Hapus</button>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:5px; margin-bottom:6px;" id="gizmo-space-row">
+          <button class="sm active gizmo-mode-btn" data-gmode="translate">Geser</button>
+          <button class="sm gizmo-mode-btn" data-gmode="rotate">Putar</button>
+          <button class="sm gizmo-mode-btn" data-gmode="scale">Skala</button>
+        </div>
+
+        <div class="sec-title">Posisi (Geser)</div>
+        <div class="slider-row"><span>Kiri/Kanan</span><input id="px" type="range" min="-0.5" max="0.5" step="0.002" value="0" /><span class="val" id="v-px">0.000</span></div>
+        <div class="slider-row"><span>Naik/Turun</span><input id="py" type="range" min="-0.5" max="0.5" step="0.002" value="0" /><span class="val" id="v-py">0.000</span></div>
+        <div class="slider-row"><span>Maju/Mundur</span><input id="pz" type="range" min="-0.5" max="0.5" step="0.002" value="0" /><span class="val" id="v-pz">0.000</span></div>
+
+        <div class="sec-title">Rotasi (Putar °)</div>
+        <div class="slider-row"><span>Angguk X</span><input id="rx" type="range" min="-180" max="180" step="0.5" value="0" /><span class="val" id="v-rx">0°</span></div>
+        <div class="slider-row"><span>Tengok Y</span><input id="ry" type="range" min="-180" max="180" step="0.5" value="0" /><span class="val" id="v-ry">0°</span></div>
+        <div class="slider-row"><span>Miring Z</span><input id="rz" type="range" min="-180" max="180" step="0.5" value="0" /><span class="val" id="v-rz">0°</span></div>
+
+        <div class="sec-title">Bentuk / Skala</div>
+        <div class="slider-row"><span>Ukuran</span><input id="su" type="range" min="0.50" max="1.80" step="0.01" value="1" /><span class="val" id="v-su">1.00</span></div>
+        <div class="slider-row"><span>Lebar X</span><input id="sx" type="range" min="0.50" max="1.80" step="0.01" value="1" /><span class="val" id="v-sx">1.00</span></div>
+        <div class="slider-row"><span>Tinggi Y</span><input id="sy" type="range" min="0.50" max="1.80" step="0.01" value="1" /><span class="val" id="v-sy">1.00</span></div>
+        <div class="slider-row"><span>Tebal Z</span><input id="sz" type="range" min="0.50" max="1.80" step="0.01" value="1" /><span class="val" id="v-sz">1.00</span></div>
+
+        <div class="sec-title">Material &amp; Warna Bagian</div>
+        <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px; font-size:11px;">
+          <span>Tint Warna:</span>
+          <input id="mat-tint" type="color" value="#ffffff" style="width:36px; height:24px; border:none; background:none; cursor:pointer;" />
+          <button id="btn-mat-reset" class="sm" style="padding:4px 8px;">Reset Warna</button>
+          <button id="btn-wire" class="sm" style="padding:4px 8px; margin-left:auto;">Wireframe</button>
+        </div>
+        <div class="slider-row"><span>Roughness</span><input id="mat-rough" type="range" min="0" max="1" step="0.05" value="0.75" /><span class="val" id="v-mat-rough">0.75</span></div>
+        <button id="btn-reset" class="sm" style="width:100%; margin-top:4px;">Reset Transformasi Bagian Aktif</button>
+      </div>
+
+      <!-- Tab 3: Sculpt -->
+      <div id="tab-sculpt" style="display:none;">
+        <div style="font-size:11px; color:#fdba74; font-weight:700; margin-bottom:6px;" id="sculpt-label">Memahat bagian yang diceklis (☑)</div>
+        <div class="btn-row" style="margin-top:0; margin-bottom:8px;">
+          <button class="sm orange brush-btn" data-brush="grab">Grab</button>
+          <button class="sm brush-btn" data-brush="inflate">Inflate</button>
+          <button class="sm brush-btn" data-brush="smooth">Smooth</button>
+          <button class="sm brush-btn" data-brush="flatten">Flatten</button>
+        </div>
+        <div class="slider-row"><span>Radius Kuas</span><input id="sc-rad" type="range" min="0.02" max="0.30" step="0.005" value="0.09" /><span class="val" id="v-sc-rad">0.090</span></div>
+        <div class="slider-row"><span>Kekuatan</span><input id="sc-str" type="range" min="0.05" max="1.00" step="0.05" value="0.40" /><span class="val" id="v-sc-str">0.40</span></div>
+        <div style="display:flex; gap:6px; margin-top:4px;">
+          <button id="btn-mirror-x" class="sm active" style="flex:1;">Simetri Kiri-Kanan</button>
+          <button id="btn-undo-sculpt" class="sm" style="flex:1;">Urungkan (Undo)</button>
+        </div>
+      </div>
+
+      <!-- Tab 4: Skeleton & Pencahayaan -->
+      <div id="tab-skel" style="display:none;">
+        <div style="display:flex; gap:6px; margin-bottom:8px;">
+          <button id="btn-skel" class="sm" style="flex:1;">🦴 Tampilkan Skeleton</button>
+          <button id="btn-bg" class="sm" style="flex:1;">☀️ Latar Terang</button>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px; font-size:11px;">
+          <span>Warna Latar:</span>
+          <input id="bg-color-picker" type="color" value="#14161b" style="width:40px; height:24px; border:none; background:none; cursor:pointer;" />
+        </div>
+        <div class="sec-title">Intensitas Pencahayaan</div>
+        <div class="slider-row"><span>Ambient</span><input id="l-amb" type="range" min="0" max="3" step="0.1" value="1.6" /><span class="val" id="v-l-amb">1.6</span></div>
+        <div class="slider-row"><span>Utama (Key)</span><input id="l-dir" type="range" min="0" max="3.5" step="0.1" value="1.8" /><span class="val" id="v-l-dir">1.8</span></div>
+        <div class="slider-row"><span>Rim / Belakang</span><input id="l-rim" type="range" min="0" max="3" step="0.1" value="1.0" /><span class="val" id="v-l-rim">1.0</span></div>
+        <div class="sec-title">Hierarki Bone (<span id="bone-count-lbl">0</span>)</div>
+        <div class="bone-tree" id="bone-tree">Belum ada bone pada scene.</div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { TransformControls } from 'three/addons/controls/TransformControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+    import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+    import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
+    import { ColladaLoader } from 'three/addons/loaders/ColladaLoader.js';
+    import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+
+    // Inisialisasi Scene, Kamera, dan Renderer WebGL
+    const wrap = document.getElementById('canvas-wrap');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x14161b);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.05, 100);
+    camera.position.set(0, 1.25, 2.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    wrap.appendChild(renderer.domElement);
+
+    // Kontrol Kamera Orbit & Gizmo TransformControls
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 0.95, 0);
+    controls.enableDamping = true;
+    controls.update();
+
+    const transformGizmo = new TransformControls(camera, renderer.domElement);
+    transformGizmo.setSize(0.8);
+    transformGizmo.visible = false;
+    transformGizmo.enabled = false;
+    scene.add(transformGizmo);
+
+    transformGizmo.addEventListener('dragging-changed', (event) => {
+      controls.enabled = !event.value && interactionMode === 'camera';
+    });
+    transformGizmo.addEventListener('objectChange', () => {
+      const obj = transformGizmo.object;
+      if (!obj) return;
+      const p = parts.find(item => item.obj === obj);
+      if (p) {
+        const bp = obj.userData.basePos || new THREE.Vector3();
+        const br = obj.userData.baseRot || new THREE.Euler();
+        const bs = obj.userData.baseScale || new THREE.Vector3(1, 1, 1);
+        p.state.px = obj.position.x - bp.x;
+        p.state.py = obj.position.y - bp.y;
+        p.state.pz = obj.position.z - bp.z;
+        p.state.rx = THREE.MathUtils.radToDeg(obj.rotation.x - br.x);
+        p.state.ry = THREE.MathUtils.radToDeg(obj.rotation.y - br.y);
+        p.state.rz = THREE.MathUtils.radToDeg(obj.rotation.z - br.z);
+        p.state.sx = bs.x ? obj.scale.x / (bs.x * p.state.su) : 1;
+        p.state.sy = bs.y ? obj.scale.y / (bs.y * p.state.su) : 1;
+        p.state.sz = bs.z ? obj.scale.z / (bs.z * p.state.su) : 1;
+      }
+    });
+
+    // Pencahayaan & Grid Lantai
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x64748b, 1.6);
+    scene.add(hemiLight);
+    const frontLight = new THREE.DirectionalLight(0xffffff, 1.8);
+    frontLight.position.set(0, 1.8, 4.5);
+    scene.add(frontLight);
+    const dir1 = new THREE.DirectionalLight(0xffffff, 1.1);
+    dir1.position.set(2.5, 4, 3);
+    scene.add(dir1);
+    const rimLight = new THREE.DirectionalLight(0xdbeafe, 1.0);
+    rimLight.position.set(-2.5, 2.2, -3.5);
+    scene.add(rimLight);
+    scene.add(new THREE.GridHelper(4, 16, 0x334155, 0x1e293b));
+
+    // Grup utama untuk seluruh objek yang diimpor
+    const workspaceGroup = new THREE.Group();
+    workspaceGroup.name = 'Kitbash_Scene';
+    scene.add(workspaceGroup);
+
+    // State Aplikasi
+    const models = [];
+    const parts = [];
+    const skelHelpers = [];
+    const sculptUndoStack = [];
+    let activeArcArchive = null; // Menyimpan struktur arsip MHGU .arc aktif untuk repacking
+    let sharedTransform = { px:0, py:0, pz:0, rx:0, ry:0, rz:0, su:1, sx:1, sy:1, sz:1 };
+    let wireOn = false, skelOn = false, lightBg = false;
+    let interactionMode = 'camera'; // 'camera' | 'transform' | 'sculpt'
+    let brushType = 'grab', brushRadius = 0.09, brushStrength = 0.40, mirrorX = true;
+
+    // Utilitas Toast Notifikasi
+    let toastTimer = null;
+    function showToast(msg, isError = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.background = isError ? '#dc2626' : '#16a34a';
+      el.style.display = 'block';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.style.display = 'none'; }, isError ? 5500 : 3500);
+    }
+
+    // Unduh Blob ke perangkat pengguna
+    async function downloadBlobFile(blob, fileName, description = '3D File', mimeType = 'application/octet-stream', ext = '.bin') {
+      // Mode APK (Capacitor): simpan langsung ke folder Documents/Kitbash3D
+      try {
+        const cap = window.Capacitor;
+        if (cap && cap.isNativePlatform && cap.isNativePlatform() && cap.Plugins && cap.Plugins.Filesystem) {
+          const buf = new Uint8Array(await blob.arrayBuffer());
+          let bin = '';
+          for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+          await cap.Plugins.Filesystem.writeFile({
+            path: 'Kitbash3D/' + fileName, data: btoa(bin),
+            directory: 'DOCUMENTS', recursive: true
+          });
+          showToast('Tersimpan di Documents/Kitbash3D/' + fileName);
+          return;
+        }
+      } catch (e) {
+        showToast('Gagal menyimpan: ' + (e && e.message ? e.message : e), true);
+        return;
+      }
+      try {
+        if (window.showSaveFilePicker) {
+          const handle = await window.showSaveFilePicker({
+            suggestedName: fileName,
+            types: [{ description, accept: { [mimeType]: [ext] } }]
+          });
+          const writable = await handle.createWritable();
+          await writable.write(blob);
+          await writable.close();
+          showToast(`Berhasil disimpan: ${fileName}`);
+          return;
+        }
+      } catch (e) {
+        if (e && e.name === 'AbortError') return;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      showToast(`Mengunduh: ${fileName}`);
+    }
+
+    // Konversi IEEE 754 Half-Float (16-bit) -> Float32
+    function readHalfFloat(h) {
+      const s = (h & 0x8000) >> 15;
+      const e = (h & 0x7C00) >> 10;
+      const f = h & 0x03FF;
+      if (e === 0) return (s ? -1 : 1) * Math.pow(2, -14) * (f / 1024);
+      if (e === 31) return f ? NaN : ((s ? -1 : 1) * Infinity);
+      return (s ? -1 : 1) * Math.pow(2, e - 15) * (1 + f / 1024);
+    }
+
+    // Konversi RGBA buffer mentah menjadi Blob PNG
+    function rgbaToPngBlob(rgba, width, height) {
+      return new Promise((resolve) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        const imgData = ctx.createImageData(width, height);
+        imgData.data.set(rgba);
+        ctx.putImageData(imgData, 0, 0);
+        canvas.toBlob((blob) => resolve(blob), 'image/png');
+      });
+    }
+
+    // Dekoder tekstur Targa (.TGA uncompressed & RLE 24/32-bit) -> RGBA
+    function decodeTgaToRgba(buffer) {
+      if (!buffer || buffer.byteLength < 18) return null;
+      const u8 = new Uint8Array(buffer);
+      const dv = new DataView(buffer);
+      const idLen = u8[0];
+      const imageType = u8[2];
+      const width = dv.getUint16(12, true);
+      const height = dv.getUint16(14, true);
+      const bpp = u8[16];
+      const descriptor = u8[17];
+      if (!width || !height || (bpp !== 24 && bpp !== 32)) return null;
+      if (imageType !== 2 && imageType !== 10) return null;
+
+      const bytesPerPx = bpp >> 3;
+      const totalPx = width * height;
+      const rgba = new Uint8Array(totalPx * 4);
+      let ptr = 18 + idLen;
+      let pxIdx = 0;
+
+      if (imageType === 2) {
+        for (let i = 0; i < totalPx && ptr + bytesPerPx <= u8.length; i++) {
+          const dst = i * 4;
+          rgba[dst] = u8[ptr + 2];
+          rgba[dst + 1] = u8[ptr + 1];
+          rgba[dst + 2] = u8[ptr];
+          rgba[dst + 3] = bytesPerPx === 4 ? u8[ptr + 3] : 255;
+          ptr += bytesPerPx;
+        }
+      } else {
+        while (pxIdx < totalPx && ptr < u8.length) {
+          const packet = u8[ptr++];
+          const count = (packet & 0x7f) + 1;
+          if (packet & 0x80) {
+            if (ptr + bytesPerPx > u8.length) break;
+            const b = u8[ptr], g = u8[ptr + 1], r = u8[ptr + 2], a = bytesPerPx === 4 ? u8[ptr + 3] : 255;
+            ptr += bytesPerPx;
+            for (let k = 0; k < count && pxIdx < totalPx; k++, pxIdx++) {
+              const dst = pxIdx * 4;
+              rgba[dst] = r; rgba[dst + 1] = g; rgba[dst + 2] = b; rgba[dst + 3] = a;
+            }
+          } else {
+            for (let k = 0; k < count && pxIdx < totalPx && ptr + bytesPerPx <= u8.length; k++, pxIdx++) {
+              const dst = pxIdx * 4;
+              rgba[dst] = u8[ptr + 2]; rgba[dst + 1] = u8[ptr + 1]; rgba[dst + 2] = u8[ptr];
+              rgba[dst + 3] = bytesPerPx === 4 ? u8[ptr + 3] : 255;
+              ptr += bytesPerPx;
+            }
+          }
+        }
+      }
+
+      const topOrigin = (descriptor & 0x20) !== 0;
+      if (!topOrigin) {
+        const rowBytes = width * 4;
+        const tempRow = new Uint8Array(rowBytes);
+        for (let y = 0; y < (height >> 1); y++) {
+          const topOff = y * rowBytes;
+          const botOff = (height - 1 - y) * rowBytes;
+          tempRow.set(rgba.subarray(topOff, topOff + rowBytes));
+          rgba.copyWithin(topOff, botOff, botOff + rowBytes);
+          rgba.set(tempRow, botOff);
+        }
+      }
+      return { rgba, width, height };
+    }
+
+    // Dekoder tekstur DirectDraw Surface (.DDS) uncompressed & DXT1/DXT3/DXT5 -> RGBA
+    function decodeDdsToRgba(buffer) {
+      if (!buffer || buffer.byteLength < 128) return null;
+      const dv = new DataView(buffer);
+      if (dv.getUint32(0, true) !== 0x20534444) return null;
+      const height = dv.getUint32(12, true);
+      const width = dv.getUint32(16, true);
+      const pfFlags = dv.getUint32(80, true);
+      const fourCC = dv.getUint32(84, true);
+      const rgbBitCount = dv.getUint32(88, true);
+      const bMask = dv.getUint32(100, true);
+      const aMask = dv.getUint32(104, true);
+
+      let offset = 128;
+      if (fourCC === 0x30315844 && buffer.byteLength >= 148) offset = 148;
+      const src = new Uint8Array(buffer, offset);
+      const rgba = new Uint8Array(width * height * 4);
+
+      const decode565 = (c) => [
+        ((c >> 11) & 31) * 255 / 31,
+        ((c >> 5) & 63) * 255 / 63,
+        (c & 31) * 255 / 31
+      ];
+
+      if (fourCC === 0x31545844 || fourCC === 0x33545844 || fourCC === 0x35545844) {
+        const isDxt1 = fourCC === 0x31545844;
+        const isDxt3 = fourCC === 0x33545844;
+        const blockBytes = isDxt1 ? 8 : 16;
+        const bw = Math.max(1, Math.ceil(width / 4));
+        const bh = Math.max(1, Math.ceil(height / 4));
+        const sDv = new DataView(buffer, offset);
+        let bp = 0;
+
+        for (let by = 0; by < bh; by++) {
+          for (let bx = 0; bx < bw; bx++) {
+            if (bp + blockBytes > src.length) break;
+            let a0 = 0, a1 = 0, aBitsLo = 0, aBitsHi = 0, alphaRowPtr = bp;
+            let cOff = bp;
+            if (!isDxt1) {
+              if (!isDxt3) {
+                a0 = src[bp]; a1 = src[bp + 1];
+                aBitsLo = src[bp + 2] | (src[bp + 3] << 8) | (src[bp + 4] << 16);
+                aBitsHi = src[bp + 5] | (src[bp + 6] << 8) | (src[bp + 7] << 16);
+              }
+              cOff += 8;
+            }
+            const c0 = sDv.getUint16(cOff, true);
+            const c1 = sDv.getUint16(cOff + 2, true);
+            const code = sDv.getUint32(cOff + 4, true);
+            const rgb0 = decode565(c0), rgb1 = decode565(c1);
+            const pal = [rgb0, rgb1, [0, 0, 0], [0, 0, 0]];
+            if (isDxt1 && c0 <= c1) {
+              pal[2] = [(rgb0[0] + rgb1[0]) / 2, (rgb0[1] + rgb1[1]) / 2, (rgb0[2] + rgb1[2]) / 2];
+              pal[3] = [0, 0, 0];
+            } else {
+              pal[2] = [(2 * rgb0[0] + rgb1[0]) / 3, (2 * rgb0[1] + rgb1[1]) / 3, (2 * rgb0[2] + rgb1[2]) / 3];
+              pal[3] = [(rgb0[0] + 2 * rgb1[0]) / 3, (rgb0[1] + 2 * rgb1[1]) / 3, (rgb0[2] + 2 * rgb1[2]) / 3];
+            }
+
+            for (let py = 0; py < 4; py++) {
+              for (let px = 0; px < 4; px++) {
+                const x = bx * 4 + px, y = by * 4 + py;
+                if (x >= width || y >= height) continue;
+                const pIdx = py * 4 + px;
+                const cIdx = (code >> (pIdx * 2)) & 3;
+                let alpha = 255;
+                if (isDxt1 && c0 <= c1 && cIdx === 3) {
+                  alpha = 0;
+                } else if (isDxt3) {
+                  const aByte = src[alphaRowPtr + py * 2 + (px >> 1)];
+                  const nib = (px & 1) ? (aByte >> 4) : (aByte & 0x0f);
+                  alpha = nib * 17;
+                } else if (!isDxt1) {
+                  const aCode = pIdx < 8 ? ((aBitsLo >> (pIdx * 3)) & 7) : ((aBitsHi >> ((pIdx - 8) * 3)) & 7);
+                  if (aCode === 0) alpha = a0;
+                  else if (aCode === 1) alpha = a1;
+                  else if (a0 > a1) alpha = ((8 - aCode) * a0 + (aCode - 1) * a1) / 7;
+                  else if (aCode === 6) alpha = 0;
+                  else if (aCode === 7) alpha = 255;
+                  else alpha = ((6 - aCode) * a0 + (aCode - 1) * a1) / 5;
+                }
+                const dst = (y * width + x) * 4;
+                rgba[dst] = pal[cIdx][0];
+                rgba[dst + 1] = pal[cIdx][1];
+                rgba[dst + 2] = pal[cIdx][2];
+                rgba[dst + 3] = alpha;
+              }
+            }
+            bp += blockBytes;
+          }
+        }
+        return { rgba, width, height };
+      }
+
+      if ((pfFlags & 0x40) && (rgbBitCount === 24 || rgbBitCount === 32)) {
+        const bpp = rgbBitCount >> 3;
+        const isBgr = bMask === 0x000000ff;
+        for (let i = 0; i < width * height && (i + 1) * bpp <= src.length; i++) {
+          const p = i * bpp, d = i * 4;
+          rgba[d] = isBgr ? src[p + 2] : src[p];
+          rgba[d + 1] = src[p + 1];
+          rgba[d + 2] = isBgr ? src[p] : src[p + 2];
+          rgba[d + 3] = (bpp === 4 && aMask) ? src[p + 3] : 255;
+        }
+        return { rgba, width, height };
+      }
+      return null;
+    }
+
+    function parseDdsTexture(buffer, fileName = 'texture.dds') {
+      const decoded = decodeDdsToRgba(buffer);
+      if (!decoded) return null;
+      const tex = new THREE.DataTexture(decoded.rgba, decoded.width, decoded.height, THREE.RGBAFormat);
+      tex.name = fileName;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.flipY = false;
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    // Normalisasi path tekstur & pembuatan Blob URL untuk seluruh file dalam arsip
+    function normalizeAssetPath(rawPath) {
+      return String(rawPath || '')
+        .replace(/\0/g, '')
+        .replace(/\\/g, '/')
+        .replace(/^\.\/+/, '')
+        .trim();
+    }
+
+    async function prepareResourceBlobUrls(resourceMap) {
+      const urlMap = new Map();
+      for (const [rPath, rData] of resourceMap.entries()) {
+        const norm = normalizeAssetPath(rPath).toLowerCase();
+        const base = norm.split('/').pop();
+        if (!base) continue;
+
+        let blob = null;
+        if (base.endsWith('.dds') && rData instanceof ArrayBuffer) {
+          const dec = decodeDdsToRgba(rData);
+          if (dec) blob = await rgbaToPngBlob(dec.rgba, dec.width, dec.height);
+        } else if (base.endsWith('.tga') && rData instanceof ArrayBuffer) {
+          const dec = decodeTgaToRgba(rData);
+          if (dec) blob = await rgbaToPngBlob(dec.rgba, dec.width, dec.height);
+        }
+        if (!blob) {
+          const dataToBlob = rData instanceof ArrayBuffer ? new Uint8Array(rData) : rData;
+          blob = new Blob([dataToBlob]);
+        }
+        const url = URL.createObjectURL(blob);
+        urlMap.set(norm, url);
+        if (!urlMap.has(base)) urlMap.set(base, url);
+      }
+      return urlMap;
+    }
+
+    // Deteksi format file berdasarkan Magic Bytes + ekstensi
+    function detectFileFormatByMagic(rPath, rData) {
+      const low = normalizeAssetPath(rPath).toLowerCase();
+      if (rData instanceof ArrayBuffer && rData.byteLength >= 16) {
+        const u8 = new Uint8Array(rData, 0, Math.min(32, rData.byteLength));
+        const dv = new DataView(rData);
+        const s4 = String.fromCharCode(u8[0], u8[1], u8[2], u8[3]);
+        if (s4 === 'PMX ') return 'pmx';
+        if (u8[0] === 0x50 && u8[1] === 0x6D && u8[2] === 0x64) return 'pmd'; // "Pmd"
+        if (dv.getUint32(0, true) === 0x46546C67) return 'glb'; // "glTF"
+        if (s4 === 'ARC\0' || dv.getUint32(0, true) === 0x00435241) return 'arc'; // MHGU ARC
+        if (s4 === 'MOD\0' || dv.getUint32(0, true) === 0x00444F4D) return 'mod'; // MT Framework MOD
+        const s20 = String.fromCharCode(...u8.slice(0, 20));
+        if (s20.startsWith('Kaydara FBX Binary')) return 'fbx';
+        if (dv.getUint32(0, true) === 323232) return 'xps'; // XPS magic 323232
+      }
+      if (low.endsWith('.glb')) return 'glb';
+      if (low.endsWith('.gltf')) return 'gltf';
+      if (low.endsWith('.fbx')) return 'fbx';
+      if (low.endsWith('.obj')) return 'obj';
+      if (low.endsWith('.dae')) return 'dae';
+      if (low.endsWith('.pmx')) return 'pmx';
+      if (low.endsWith('.pmd')) return 'pmd';
+      if (low.endsWith('.xps') || low.endsWith('.mesh') || low.endsWith('.mesh.ascii') || low.endsWith('.ascii')) return 'xps';
+      if (low.endsWith('.arc')) return 'arc';
+      if (low.endsWith('.mod')) return 'mod';
+      if (low.endsWith('.dds')) return 'dds';
+      if (low.endsWith('.buf')) return 'buf';
+      return 'unknown';
+    }
+
+    // =========================================================================
+    // PARSER & REPACKER MONSTER HUNTER GENERATIONS ULTIMATE (.ARC / .MOD)
+    // =========================================================================
+    async function extractMhguArcToMap(buffer, arcFileName) {
+      const dv = new DataView(buffer);
+      const u8 = new Uint8Array(buffer);
+      const magic = dv.getUint32(0, true);
+      if (magic !== 0x00435241) return null; // "ARC\0"
+
+      const version = dv.getUint16(4, true);
+      const fileCount = dv.getUint16(6, true);
+      const headerSize = 8 + fileCount * 80;
+      if (fileCount === 0 || headerSize > buffer.byteLength) return null;
+
+      const entries = [];
+      const outMap = new Map();
+      const dec = new TextDecoder('utf-8', { fatal: false });
+
+      for (let i = 0; i < fileCount; i++) {
+        const base = 8 + i * 80;
+        const rawPath = dec.decode(u8.subarray(base, base + 64)).replace(/\0.*$/, '').replace(/\\/g, '/');
+        const extHash = dv.getUint32(base + 64, true);
+        const compSize = dv.getUint32(base + 68, true);
+        const uncompSizeFlag = dv.getUint32(base + 72, true);
+        const uncompSize = uncompSizeFlag & 0x00ffffff;
+        const offset = dv.getUint32(base + 76, true);
+
+        const extGuess = extHash === 0x58A15856 ? '.mod' : (extHash === 0x241F5DEB ? '.tex' : '.bin');
+        const fullPath = rawPath ? `${rawPath}${extGuess}` : `arc_entry_${i}${extGuess}`;
+        let fileData = null;
+
+        if (offset + compSize <= buffer.byteLength && compSize > 0) {
+          const slice = u8.slice(offset, offset + compSize);
+          // Dekompresi zlib (0x78) jika terkompresi
+          if (slice[0] === 0x78 && typeof DecompressionStream !== 'undefined') {
+            try {
+              const ds = new DecompressionStream('deflate');
+              fileData = await new Response(new Blob([slice]).stream().pipeThrough(ds)).arrayBuffer();
+            } catch (e) {
+              fileData = slice.buffer;
+            }
+          } else {
+            fileData = slice.buffer;
+          }
+          outMap.set(fullPath, fileData);
+        }
+
+        entries.push({
+          rawHeaderBytes: u8.slice(base, base + 80),
+          rawPath,
+          extHash,
+          compSize,
+          uncompSizeFlag,
+          uncompSize,
+          offset,
+          fullPath,
+          data: fileData
+        });
+      }
+
+      activeArcArchive = {
+        fileName: arcFileName,
+        version,
+        entries
+      };
+      document.getElementById('btn-save-arc').style.display = 'inline-block';
+      return outMap;
+    }
+
+    function parseMtFrameworkModToGroup(buffer, fileName) {
+      const dv = new DataView(buffer);
+      if (buffer.byteLength < 64 || dv.getUint32(0, true) !== 0x00444F4D) return null; // "MOD\0"
+      const meshCount = dv.getUint16(6, true);
+      const vertCount = dv.getUint32(12, true);
+      const faceCount = dv.getUint32(16, true);
+      const vbOffset = dv.getUint32(36, true);
+      const ibOffset = dv.getUint32(40, true);
+      if (!vertCount || !faceCount || vbOffset >= buffer.byteLength || ibOffset >= buffer.byteLength) return null;
+
+      const stride = Math.max(24, Math.floor((ibOffset - vbOffset) / vertCount));
+      const positions = new Float32Array(vertCount * 3);
+      const uvs = new Float32Array(vertCount * 2);
+      for (let i = 0; i < vertCount && vbOffset + (i + 1) * stride <= buffer.byteLength; i++) {
+        const off = vbOffset + i * stride;
+        positions[i * 3] = dv.getFloat32(off, true) * 0.01;
+        positions[i * 3 + 1] = dv.getFloat32(off + 4, true) * 0.01;
+        positions[i * 3 + 2] = dv.getFloat32(off + 8, true) * 0.01;
+        if (stride >= 24) {
+          uvs[i * 2] = readHalfFloat(dv.getUint16(off + stride - 4, true));
+          uvs[i * 2 + 1] = 1 - readHalfFloat(dv.getUint16(off + stride - 2, true));
+        }
+      }
+
+      const idxCount = Math.min(faceCount, Math.floor((buffer.byteLength - ibOffset) / 2));
+      const indices = new Uint16Array(idxCount);
+      for (let i = 0; i < idxCount; i++) {
+        indices[i] = dv.getUint16(ibOffset + i * 2, true);
+      }
+
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geom.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      geom.setIndex(new THREE.BufferAttribute(indices, 1));
+      geom.computeVertexNormals();
+
+      const group = new THREE.Group();
+      group.name = fileName.replace(/\.mod$/i, '');
+      const mesh = new THREE.Mesh(geom, new THREE.MeshStandardMaterial({
+        name: `${group.name}_Mesh_${meshCount || 1}`,
+        color: 0xe2e8f0,
+        roughness: 0.75,
+        metalness: 0.05,
+        side: THREE.DoubleSide
+      }));
+      mesh.name = `${group.name}_Main`;
+      group.add(mesh);
+      return group;
+    }
+
+    async function repackActiveArcArchive() {
+      if (!activeArcArchive) return null;
+      const { version, entries } = activeArcArchive;
+      const headerSize = 8 + entries.length * 80;
+      let cursor = (headerSize + 15) & ~15;
+
+      const packedChunks = [];
+      const headerBuf = new ArrayBuffer(headerSize);
+      const hDv = new DataView(headerBuf);
+      const hU8 = new Uint8Array(headerBuf);
+
+      hDv.setUint32(0, 0x00435241, true); // "ARC\0"
+      hDv.setUint16(4, version, true);
+      hDv.setUint16(6, entries.length, true);
+
+      for (let i = 0; i < entries.length; i++) {
+        const ent = entries[i];
+        const rawBytes = ent.data ? new Uint8Array(ent.data) : new Uint8Array(0);
+        let storedBytes = rawBytes;
+        if (rawBytes.length > 0 && typeof CompressionStream !== 'undefined') {
+          try {
+            const cs = new CompressionStream('deflate');
+            const compBuf = await new Response(new Blob([rawBytes]).stream().pipeThrough(cs)).arrayBuffer();
+            storedBytes = new Uint8Array(compBuf);
+          } catch (e) {
+            storedBytes = rawBytes;
+          }
+        }
+
+        const base = 8 + i * 80;
+        hU8.set(ent.rawHeaderBytes, base);
+        hDv.setUint32(base + 68, storedBytes.length, true);
+        const flagsHigh = ent.uncompSizeFlag & 0xff000000;
+        hDv.setUint32(base + 72, flagsHigh | (rawBytes.length & 0x00ffffff), true);
+        hDv.setUint32(base + 76, cursor, true);
+
+        packedChunks.push({ offset: cursor, bytes: storedBytes });
+        cursor = (cursor + storedBytes.length + 15) & ~15;
+      }
+
+      const finalU8 = new Uint8Array(cursor);
+      finalU8.set(hU8, 0);
+      for (const ch of packedChunks) {
+        finalU8.set(ch.bytes, ch.offset);
+      }
+      return new Blob([finalU8], { type: 'application/octet-stream' });
+    }
+
+    // Parser bundel 3DMigoto (.buf + .ib)
+    async function parse3DMigotoBundle(resourceMap, bundleName) {
+      const ibFiles = [];
+      const bufFiles = [];
+      for (const [path, data] of resourceMap.entries()) {
+        if (!(data instanceof ArrayBuffer)) continue;
+        const low = path.toLowerCase();
+        if (low.endsWith('.ib')) ibFiles.push({ path, data });
+        else if (low.endsWith('.buf')) bufFiles.push({ path, data });
+      }
+      if (!ibFiles.length || !bufFiles.length) return null;
+
+      const group = new THREE.Group();
+      group.name = bundleName || '3DMigoto_Model';
+      const vbCandidate = bufFiles.sort((a, b) => b.data.byteLength - a.data.byteLength)[0];
+      const vbDv = new DataView(vbCandidate.data);
+      const stride = [40, 36, 32, 28, 24].find(s => vbCandidate.data.byteLength % s === 0) || 32;
+      const vCount = Math.floor(vbCandidate.data.byteLength / stride);
+      if (vCount < 3) return null;
+
+      const positions = new Float32Array(vCount * 3);
+      const uvs = new Float32Array(vCount * 2);
+      for (let i = 0; i < vCount; i++) {
+        const off = i * stride;
+        positions[i * 3] = vbDv.getFloat32(off, true);
+        positions[i * 3 + 1] = vbDv.getFloat32(off + 4, true);
+        positions[i * 3 + 2] = vbDv.getFloat32(off + 8, true);
+        if (stride >= 24) {
+          uvs[i * 2] = readHalfFloat(vbDv.getUint16(off + stride - 4, true));
+          uvs[i * 2 + 1] = 1 - readHalfFloat(vbDv.getUint16(off + stride - 2, true));
+        }
+      }
+
+      ibFiles.forEach((ib, idx) => {
+        const idxCount = Math.floor(ib.data.byteLength / 2);
+        if (idxCount < 3) return;
+        const indices = new Uint16Array(ib.data.slice(0, idxCount * 2));
+        const geom = new THREE.BufferGeometry();
+        geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geom.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+        geom.setIndex(new THREE.BufferAttribute(indices, 1));
+        geom.computeVertexNormals();
+        const mesh = new THREE.Mesh(geom, new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          roughness: 0.75,
+          metalness: 0.05,
+          side: THREE.DoubleSide
+        }));
+        mesh.name = ib.path.split('/').pop().replace(/\.ib$/i, '') || `Part_${idx + 1}`;
+        group.add(mesh);
+      });
+      return group.children.length ? group : null;
+    }
+
+    // =========================================================================
+    // PARSER XNALARA / XPS (.XPS / .MESH / .MESH.ASCII)
+    // =========================================================================
+    function getArchiveImageEntries(urlMap) {
+      const imgs = [];
+      if (!urlMap) return imgs;
+      const seenUrls = new Set();
+      for (const [k, u] of urlMap.entries()) {
+        if (seenUrls.has(u)) continue;
+        const base = normalizeAssetPath(k).split('/').pop().toLowerCase();
+        if (!/\.(jpg|jpeg|png|webp|bmp|dds|tga)$/i.test(base)) continue;
+        seenUrls.add(u);
+        const stem = base.replace(/\.[^.]+$/, '');
+        const isAuxMap = /(_n|_norm|_normal|_nrm|_bump|_s|_spec|_specular|_m|_mask|_light|_ao|_emit|_emissive|_rough|_metal|_alpha)(\d*|_|$)/i.test(stem);
+        imgs.push({ key: k, base, stem, url: u, isAuxMap });
+      }
+      return imgs;
+    }
+
+    function findXpsTextureUrl(urlMap, rawTexName) {
+      if (!urlMap || !urlMap.size || !rawTexName) return null;
+      const normFull = normalizeAssetPath(rawTexName).toLowerCase();
+      const clean = normFull.split('/').pop();
+      if (!clean) return null;
+      if (urlMap.has(normFull)) return urlMap.get(normFull);
+      if (urlMap.has(clean)) return urlMap.get(clean);
+
+      const imgs = getArchiveImageEntries(urlMap);
+      if (!imgs.length) return null;
+
+      // Pencocokan nama file eksplisit lintas ekstensi (.dds/.png/.tga/.jpg/.jpeg) tanpa tabrakan token parsial
+      const targetStem = clean.replace(/\.[^.]+$/, '');
+      if (!targetStem) return null;
+
+      for (const img of imgs) {
+        if (img.base === clean || img.stem === targetStem) return img.url;
+      }
+
+      const compactTarget = targetStem.replace(/[\s_-]+/g, '');
+      if (compactTarget.length >= 4) {
+        for (const img of imgs) {
+          if (img.stem.replace(/[\s_-]+/g, '') === compactTarget) return img.url;
+        }
+      }
+      return null;
+    }
+
+    // Filter gambar mask hitam pekat & normal map ungu-biru (#8080ff) agar tidak terpasang sebagai diffuse
+    function isInvalidDiffuseImage(img) {
+      try {
+        const w = Math.min(32, img.naturalWidth || img.width || 0);
+        const h = Math.min(32, img.naturalHeight || img.height || 0);
+        if (!w || !h) return false;
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        const data = ctx.getImageData(0, 0, w, h).data;
+        let brightPixels = 0;
+        let normalBluePixels = 0;
+        const total = w * h;
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          if (r > 10 || g > 10 || b > 10) brightPixels++;
+          if (b > 185 && r > 90 && r < 185 && g > 90 && g < 185) normalBluePixels++;
+        }
+        return (brightPixels / total) < 0.03 || (normalBluePixels / total) > 0.55;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function read7BitString(dv, u8, state) {
+      if (state.off >= u8.length) throw new Error('EOF string');
+      let len = 0;
+      let shift = 0;
+      while (state.off < u8.length) {
+        const b = u8[state.off++];
+        len |= (b & 0x7f) << shift;
+        if ((b & 0x80) === 0) break;
+        shift += 7;
+        if (shift > 28) throw new Error('Invalid 7-bit string');
+      }
+      if (len < 0 || state.off + len > u8.length) throw new Error('EOF string body');
+      const str = new TextDecoder('utf-8', { fatal: false })
+        .decode(u8.subarray(state.off, state.off + len))
+        .replace(/\0/g, '');
+      state.off += len;
+      return str;
+    }
+
+    function readByteOrUint16String(dv, u8, state) {
+      if (state.off >= u8.length) throw new Error('EOF string');
+      let len = u8[state.off++];
+      if (len === 0xff && state.off + 2 <= u8.length) {
+        len = dv.getUint16(state.off, true);
+        state.off += 2;
+      }
+      if (len < 0 || state.off + len > u8.length) throw new Error('EOF string body');
+      const str = new TextDecoder('utf-8', { fatal: false })
+        .decode(u8.subarray(state.off, state.off + len))
+        .replace(/\0/g, '');
+      state.off += len;
+      return str;
+    }
+
+    function parseXpsBinaryToGroup(buffer, fileName, urlMap) {
+      if (!(buffer instanceof ArrayBuffer) || buffer.byteLength < 16) return null;
+      const dv = new DataView(buffer);
+      const u8 = new Uint8Array(buffer);
+
+      const parseSubMeshTableAt = (startOffset, boneCount, tangentMode, use7BitString) => {
+        const st = { off: startOffset };
+        const readStr = () => use7BitString ? read7BitString(dv, u8, st) : readByteOrUint16String(dv, u8, st);
+        const readU32 = () => { if (st.off + 4 > buffer.byteLength) throw new Error('EOF'); const v = dv.getUint32(st.off, true); st.off += 4; return v; };
+        const readF32 = () => { if (st.off + 4 > buffer.byteLength) throw new Error('EOF'); const v = dv.getFloat32(st.off, true); st.off += 4; return v; };
+
+        const meshCount = readU32();
+        if (meshCount === 0 || meshCount > 3000) return null;
+
+        const group = new THREE.Group();
+        group.name = fileName.replace(/\.(xps|mesh)$/i, '');
+        const texLoader = new THREE.TextureLoader();
+        const boneList = arguments[4] || [];
+
+        if (boneList.length > 0) {
+          const rootBones = [];
+          boneList.forEach(b => {
+            if (b.parentIndex >= 0 && b.parentIndex < boneList.length) {
+              boneList[b.parentIndex].bone.add(b.bone);
+            } else {
+              rootBones.push(b.bone);
+            }
+          });
+          rootBones.forEach(rb => group.add(rb));
+          const skeleton = new THREE.Skeleton(boneList.map(b => b.bone));
+          group.userData.skeleton = skeleton;
+        }
+
+        for (let m = 0; m < meshCount; m++) {
+          const meshName = readStr() || `Part_${m + 1}`;
+          const uvLayerCount = readU32();
+          const texCount = readU32();
+          if (uvLayerCount > 16 || texCount > 32) throw new Error('Invalid UV/Tex');
+
+          // Deteksi varian opsional XNALara/XPS (mengandung '|' seperti '4_-Suit Arms|Gears Off_0.1_0_0' atau diawali '-' / '*')
+          const cleanLabel = meshName.replace(/^[+\-*]+/, '').trim() || meshName;
+          const isPipeOption = /\|/.test(cleanLabel);
+          const isPrefixOption = /^[*-]/.test(meshName) || /^\d+_[*-]/.test(meshName);
+          const isOptionalVariant = isPipeOption || isPrefixOption;
+
+          let diffuseUrl = null;
+          for (let t = 0; t < texCount; t++) {
+            const texFile = readStr();
+            readU32(); // uvLayerIdx
+            // WAJIB hanya slot t === 0 sebagai Diffuse/Albedo agar normal/spec/lightmap tidak pernah menggantikan warna kulit/baju
+            if (t === 0) {
+              diffuseUrl = findXpsTextureUrl(urlMap, texFile);
+            }
+          }
+
+          const vertCount = readU32();
+          if (vertCount > 2000000) throw new Error('Invalid vertCount');
+
+          // Simpan offset awal blok vertex untuk validasi otomatis stride vertex & ukuran index (16-bit vs 32-bit)
+          const vertBlockStart = st.off;
+          const basePerVert = 24 + 4 + uvLayerCount * 8; // pos(12) + norm(12) + rgba(4) + uvs(8*uvLayers)
+          const tangentBytes = tangentMode === 'per-uv' ? (uvLayerCount * 16) : (tangentMode === 'once' ? 16 : 0);
+          const weightBytes = boneCount > 0 ? 24 : 0; // 4x uint16 (8) + 4x float32 (16)
+          const fullStride = basePerVert + tangentBytes + weightBytes;
+
+          if (vertBlockStart + vertCount * fullStride + 4 > buffer.byteLength) throw new Error('EOF vertex block');
+
+          // Validasi jarak byte antara akhir vertex dan faceCount untuk menentukan index 16-bit vs 32-bit
+          const faceCountOff = vertBlockStart + vertCount * fullStride;
+          const faceCount = dv.getUint32(faceCountOff, true);
+          if (faceCount > 2000000) throw new Error('Invalid faceCount');
+
+          const idxBlockStart = faceCountOff + 4;
+          const remBytesAfterFaceCount = buffer.byteLength - idxBlockStart;
+          const need32 = faceCount * 12;
+          const need16 = faceCount * 6;
+          let use16BitIndices = false;
+          if (remBytesAfterFaceCount < need32 && remBytesAfterFaceCount >= need16) {
+            use16BitIndices = true;
+          }
+
+          const pos = new Float32Array(vertCount * 3);
+          const norm = new Float32Array(vertCount * 3);
+          const uv = new Float32Array(vertCount * 2);
+
+          for (let v = 0; v < vertCount; v++) {
+            st.off = vertBlockStart + v * fullStride;
+            pos[v * 3] = readF32();
+            pos[v * 3 + 1] = readF32();
+            pos[v * 3 + 2] = readF32();
+            norm[v * 3] = readF32();
+            norm[v * 3 + 1] = readF32();
+            norm[v * 3 + 2] = readF32();
+            st.off += 4; // RGBA vertex color
+
+            for (let u = 0; u < uvLayerCount; u++) {
+              const tu = readF32();
+              const tv = readF32();
+              if (u === 0) {
+                uv[v * 2] = tu;
+                uv[v * 2 + 1] = 1 - tv; // Sejajar dengan loadedTex.flipY = true
+              }
+              if (tangentMode === 'per-uv') st.off += 16;
+            }
+            if (tangentMode === 'once') st.off += 16;
+            if (boneCount > 0) st.off += 24;
+          }
+
+          st.off = idxBlockStart;
+          const indices = new Uint32Array(faceCount * 3);
+          if (use16BitIndices) {
+            for (let f = 0; f < faceCount; f++) {
+              indices[f * 3] = dv.getUint16(st.off, true);
+              indices[f * 3 + 1] = dv.getUint16(st.off + 2, true);
+              indices[f * 3 + 2] = dv.getUint16(st.off + 4, true);
+              st.off += 6;
+            }
+          } else {
+            for (let f = 0; f < faceCount; f++) {
+              indices[f * 3] = dv.getUint32(st.off, true);
+              indices[f * 3 + 1] = dv.getUint32(st.off + 4, true);
+              indices[f * 3 + 2] = dv.getUint32(st.off + 8, true);
+              st.off += 12;
+            }
+          }
+
+          const geom = new THREE.BufferGeometry();
+          geom.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+          geom.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+          geom.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+          geom.setIndex(new THREE.BufferAttribute(indices, 1));
+
+          // Validasi vektor normal; hitung ulang otomatis jika nol atau tidak valid
+          let validNormals = 0;
+          const checkLimit = Math.min(norm.length, 600);
+          for (let n = 0; n < checkLimit; n += 3) {
+            const lenSq = norm[n] * norm[n] + norm[n + 1] * norm[n + 1] + norm[n + 2] * norm[n + 2];
+            if (Number.isFinite(lenSq) && lenSq > 0.25 && lenSq < 4.0) validNormals++;
+          }
+          if (validNormals < Math.floor(checkLimit / 6)) {
+            geom.computeVertexNormals();
+          }
+
+          // Material PBR bersih tanpa DirectX normalMap yang merusak shading kulit, ditambah polygonOffset bertahap
+          const mat = new THREE.MeshStandardMaterial({
+            name: meshName,
+            color: 0xffffff,
+            roughness: 0.75,
+            metalness: 0.05,
+            vertexColors: false,
+            side: THREE.DoubleSide,
+            polygonOffset: true,
+            polygonOffsetFactor: -0.1 * m,
+            polygonOffsetUnits: -1
+          });
+
+          if (diffuseUrl) {
+            texLoader.load(
+              diffuseUrl,
+              (loadedTex) => {
+                if (isInvalidDiffuseImage(loadedTex.image)) {
+                  mat.map = null;
+                  mat.color.setHex(0xffffff);
+                  mat.needsUpdate = true;
+                  return;
+                }
+                loadedTex.colorSpace = THREE.SRGBColorSpace;
+                loadedTex.wrapS = THREE.RepeatWrapping;
+                loadedTex.wrapT = THREE.RepeatWrapping;
+                loadedTex.flipY = true;
+                loadedTex.needsUpdate = true;
+                mat.map = loadedTex;
+                mat.color.setHex(0xffffff);
+                mat.needsUpdate = true;
+              },
+              undefined,
+              () => {
+                mat.map = null;
+                mat.color.setHex(0xffffff);
+                mat.needsUpdate = true;
+              }
+            );
+          }
+
+          const mesh = new THREE.Mesh(geom, mat);
+          mesh.name = cleanLabel;
+          if (isOptionalVariant) {
+            mesh.userData.isOptionalVariant = true;
+            mesh.visible = false;
+          }
+          group.add(mesh);
+        }
+
+        return group.children.length ? group : null;
+      };
+
+      // Coba parsing header standar + berbagai kombinasi stride bone (14, 24, 28, 30, 32 byte) & layout tangent
+      const tryHeaderAndBones = (use7BitString) => {
+        const st = { off: 0 };
+        const readStr = () => use7BitString ? read7BitString(dv, u8, st) : readByteOrUint16String(dv, u8, st);
+        const readU32 = () => { const v = dv.getUint32(st.off, true); st.off += 4; return v; };
+        const readU16 = () => { const v = dv.getUint16(st.off, true); st.off += 2; return v; };
+
+        const magic = dv.getUint32(0, true);
+        let verMajor = 0;
+        let headerTangentFlag = null;
+        if (magic === 323232) {
+          st.off = 4;
+          verMajor = readU16();
+          readU16(); // verMinor
+          readStr(); // XNAaraL author
+          const settingsLen = readU32();
+          readStr(); // MachineName
+          readStr(); // UserName
+          readStr(); // FileName
+          if (settingsLen > 0) {
+            const skipBytes = settingsLen * 4;
+            if (st.off + skipBytes > buffer.byteLength) return null;
+            if (verMajor >= 3 && settingsLen >= 4) {
+              const firstType = dv.getUint32(st.off, true);
+              const firstSize = dv.getUint32(st.off + 4, true);
+              if (firstType === 1 && firstSize >= 1) {
+                headerTangentFlag = dv.getUint32(st.off + 8, true) !== 0;
+              }
+            }
+            st.off += skipBytes;
+          }
+        }
+
+        const boneCount = readU32();
+        if (boneCount > 20000) return null;
+        const boneTableStart = st.off;
+
+        // Coba stride bone standar (14 byte = parentInt16 + pos3f) serta stride tambahan (24, 28, 30, 32 byte)
+        const boneDataStrides = [14, 24, 28, 30, 32];
+        const tangentModes = headerTangentFlag === false
+          ? ['none', 'per-uv', 'once']
+          : ['per-uv', 'once', 'none'];
+
+        for (const bStride of boneDataStrides) {
+          try {
+            const bSt = { off: boneTableStart };
+            const readBStr = () => use7BitString ? read7BitString(dv, u8, bSt) : readByteOrUint16String(dv, u8, bSt);
+            const parsedBones = [];
+            for (let b = 0; b < boneCount; b++) {
+              const bName = readBStr() || `Bone_${b}`;
+              const bStart = bSt.off;
+              const parentIdx = dv.getInt16(bStart, true);
+              const bx = dv.getFloat32(bStart + 2, true);
+              const by = dv.getFloat32(bStart + 6, true);
+              const bz = dv.getFloat32(bStart + 10, true);
+              bSt.off += bStride;
+              if (bSt.off > buffer.byteLength) throw new Error('EOF bone');
+              const bone = new THREE.Bone();
+              bone.name = bName;
+              bone.position.set(bx, by, bz);
+              parsedBones.push({ bone, parentIndex: parentIdx });
+            }
+            for (const tMode of tangentModes) {
+              try {
+                const res = parseSubMeshTableAt(bSt.off, boneCount, tMode, use7BitString, parsedBones);
+                if (res) return res;
+              } catch (e) { /* lanjut mode tangent berikutnya */ }
+            }
+          } catch (e) { /* lanjut stride bone berikutnya */ }
+        }
+        return null;
+      };
+
+      for (const use7Bit of [true, false]) {
+        try {
+          const parsed = tryHeaderAndBones(use7Bit);
+          if (parsed) return parsed;
+        } catch (e) { /* lanjut */ }
+      }
+
+      // Fallback scanner: pindai langsung awal tabel sub-mesh [meshCount][meshName][uvLayers][texCount]
+      for (let scanOff = 4; scanOff < Math.min(buffer.byteLength - 32, 512000); scanOff++) {
+        const mCnt = dv.getUint32(scanOff, true);
+        if (mCnt >= 1 && mCnt <= 500) {
+          const nameLen = u8[scanOff + 4];
+          if (nameLen >= 2 && nameLen <= 80 && scanOff + 5 + nameLen + 8 < buffer.byteLength) {
+            const uvL = dv.getUint32(scanOff + 5 + nameLen, true);
+            const txC = dv.getUint32(scanOff + 9 + nameLen, true);
+            if (uvL >= 1 && uvL <= 8 && txC >= 0 && txC <= 16) {
+              for (const bCnt of [1, 0]) {
+                for (const tMode of ['per-uv', 'once', 'none']) {
+                  try {
+                    const scanned = parseSubMeshTableAt(scanOff, bCnt, tMode, true);
+                    if (scanned) return scanned;
+                  } catch (e) { /* lanjut */ }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      return null;
+    }
+
+    function parseXpsToGroup(data, fileName, urlMap) {
+      if (data instanceof ArrayBuffer) {
+        const binGroup = parseXpsBinaryToGroup(data, fileName, urlMap);
+        if (binGroup) return binGroup;
+      }
+      if (typeof data !== 'string' && !(data instanceof ArrayBuffer)) return null;
+      const text = typeof data === 'string' ? data : new TextDecoder('utf-8', { fatal: false }).decode(data);
+      const lines = text.split(/\r?\n/).map(l => l.split('#')[0].trim()).filter(Boolean);
+      if (lines.length < 10) return null;
+
+      let ptr = 0;
+      const boneCount = parseInt(lines[ptr++], 10);
+      if (isNaN(boneCount) || boneCount < 0 || boneCount > 5000) return null;
+      const asciiBones = [];
+      for (let b = 0; b < boneCount && ptr + 2 < lines.length; b++) {
+        const bName = lines[ptr++] || `Bone_${b}`;
+        const pIdx = parseInt(lines[ptr++], 10);
+        const coords = (lines[ptr++] || '0 0 0').split(/\s+/);
+        const bone = new THREE.Bone();
+        bone.name = bName;
+        bone.position.set(parseFloat(coords[0]) || 0, parseFloat(coords[1]) || 0, parseFloat(coords[2]) || 0);
+        asciiBones.push({ bone, parentIndex: isNaN(pIdx) ? -1 : pIdx });
+      }
+      if (ptr >= lines.length) return null;
+
+      const meshCount = parseInt(lines[ptr++], 10);
+      if (isNaN(meshCount) || meshCount <= 0 || meshCount > 500) return null;
+
+      const group = new THREE.Group();
+      group.name = fileName.replace(/(\.mesh)?\.ascii$/i, '').replace(/\.(xps|mesh)$/i, '');
+      const texLoader = new THREE.TextureLoader();
+
+      if (asciiBones.length > 0) {
+        const rootBones = [];
+        asciiBones.forEach(b => {
+          if (b.parentIndex >= 0 && b.parentIndex < asciiBones.length) {
+            asciiBones[b.parentIndex].bone.add(b.bone);
+          } else {
+            rootBones.push(b.bone);
+          }
+        });
+        rootBones.forEach(rb => group.add(rb));
+        group.userData.skeleton = new THREE.Skeleton(asciiBones.map(b => b.bone));
+      }
+
+      for (let m = 0; m < meshCount && ptr < lines.length; m++) {
+        const meshName = lines[ptr++] || `Part_${m + 1}`;
+        const uvLayerCount = parseInt(lines[ptr++], 10) || 1;
+        const texCount = parseInt(lines[ptr++], 10) || 0;
+        let diffuseUrl = null;
+        for (let t = 0; t < texCount && ptr + 1 < lines.length; t++) {
+          const tFile = lines[ptr++];
+          ptr++;
+          if (t === 0 && urlMap) diffuseUrl = findXpsTextureUrl(urlMap, tFile);
+        }
+        const vertCount = parseInt(lines[ptr++], 10) || 0;
+        const pos = new Float32Array(vertCount * 3);
+        const norm = new Float32Array(vertCount * 3);
+        const uv = new Float32Array(vertCount * 2);
+
+        for (let v = 0; v < vertCount && ptr < lines.length; v++) {
+          const c = lines[ptr++].split(/\s+/);
+          pos[v * 3] = parseFloat(c[0]) || 0;
+          pos[v * 3 + 1] = parseFloat(c[1]) || 0;
+          pos[v * 3 + 2] = parseFloat(c[2]) || 0;
+          norm[v * 3] = parseFloat(c[3]) || 0;
+          norm[v * 3 + 1] = parseFloat(c[4]) || 1;
+          norm[v * 3 + 2] = parseFloat(c[5]) || 0;
+          uv[v * 2] = parseFloat(c[10]) || 0;
+          uv[v * 2 + 1] = 1 - (parseFloat(c[11]) || 0);
+          if (boneCount > 0) ptr += 2;
+        }
+
+        const faceCount = parseInt(lines[ptr++], 10) || 0;
+        const indices = new Uint32Array(faceCount * 3);
+        for (let f = 0; f < faceCount && ptr < lines.length; f++) {
+          const fc = lines[ptr++].split(/\s+/);
+          indices[f * 3] = parseInt(fc[0], 10) || 0;
+          indices[f * 3 + 1] = parseInt(fc[1], 10) || 0;
+          indices[f * 3 + 2] = parseInt(fc[2], 10) || 0;
+        }
+
+        const geom = new THREE.BufferGeometry();
+        geom.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        geom.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+        geom.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        geom.setIndex(new THREE.BufferAttribute(indices, 1));
+
+        let mapTex = null;
+        if (diffuseUrl) {
+          mapTex = texLoader.load(diffuseUrl);
+          mapTex.colorSpace = THREE.SRGBColorSpace;
+          mapTex.wrapS = THREE.RepeatWrapping;
+          mapTex.wrapT = THREE.RepeatWrapping;
+        }
+        const cleanLabel = meshName.replace(/^[+\-*]+/, '').trim() || meshName;
+        const mesh = new THREE.Mesh(geom, new THREE.MeshStandardMaterial({
+          map: mapTex,
+          color: 0xffffff,
+          roughness: 0.75,
+          metalness: 0.05,
+          side: THREE.DoubleSide,
+          polygonOffset: true,
+          polygonOffsetFactor: -0.1 * m,
+          polygonOffsetUnits: -1
+        }));
+        mesh.name = cleanLabel;
+        if (/\|/.test(cleanLabel) || /^[*-]/.test(meshName)) {
+          mesh.userData.isOptionalVariant = true;
+          mesh.visible = false;
+        }
+        group.add(mesh);
+      }
+
+      return group.children.length ? group : null;
+    }
+
+    // =========================================================================
+    // PARSER MIKUMIKUDANCE (.PMX / .PMD)
+    // =========================================================================
+    async function parseMmdNativeToGroup(buffer, fileName, urlMap) {
+      const dv = new DataView(buffer);
+      const u8 = new Uint8Array(buffer);
+      const magic = String.fromCharCode(u8[0], u8[1], u8[2], u8[3]);
+      if (magic !== 'PMX ') {
+        throw new Error('Format PMD lama belum didukung penuh, gunakan PMX atau GLB/FBX.');
+      }
+
+      let off = 9;
+      const gCount = u8[8];
+      const encoding = u8[off];
+      const addUvCount = u8[off + 1];
+      const vIdxSize = u8[off + 2];
+      const tIdxSize = u8[off + 3];
+      const mIdxSize = u8[off + 4];
+      const bIdxSize = u8[off + 5];
+      off += gCount;
+
+      const readText = () => {
+        const len = dv.getInt32(off, true);
+        off += 4;
+        if (len <= 0) return '';
+        const slice = u8.slice(off, off + len);
+        off += len;
+        return new TextDecoder(encoding === 0 ? 'utf-16le' : 'utf-8').decode(slice).replace(/\0/g, '');
+      };
+      const readIdx = (sz, signed = false) => {
+        let v = 0;
+        if (sz === 1) v = signed ? dv.getInt8(off) : dv.getUint8(off);
+        else if (sz === 2) v = signed ? dv.getInt16(off, true) : dv.getUint16(off, true);
+        else v = dv.getInt32(off, true);
+        off += sz;
+        return v;
+      };
+
+      const modelNameJp = readText();
+      const modelNameEn = readText();
+      readText(); readText();
+
+      const vCount = dv.getInt32(off, true); off += 4;
+      const allPos = new Float32Array(vCount * 3);
+      const allNorm = new Float32Array(vCount * 3);
+      const allUv = new Float32Array(vCount * 2);
+
+      for (let i = 0; i < vCount; i++) {
+        allPos[i * 3] = dv.getFloat32(off, true) * 0.08;
+        allPos[i * 3 + 1] = dv.getFloat32(off + 4, true) * 0.08;
+        allPos[i * 3 + 2] = -dv.getFloat32(off + 8, true) * 0.08;
+        allNorm[i * 3] = dv.getFloat32(off + 12, true);
+        allNorm[i * 3 + 1] = dv.getFloat32(off + 16, true);
+        allNorm[i * 3 + 2] = -dv.getFloat32(off + 20, true);
+        allUv[i * 2] = dv.getFloat32(off + 24, true);
+        allUv[i * 2 + 1] = 1 - dv.getFloat32(off + 28, true);
+        off += 32 + addUvCount * 16;
+
+        const wType = u8[off++];
+        if (wType === 0) off += bIdxSize;
+        else if (wType === 1) off += bIdxSize * 2 + 4;
+        else if (wType === 2) off += bIdxSize * 4 + 16;
+        else if (wType === 3) off += bIdxSize * 2 + 40;
+        off += 4;
+      }
+
+      const idxCount = dv.getInt32(off, true); off += 4;
+      const allIndices = new Uint32Array(idxCount);
+      for (let i = 0; i < idxCount; i++) allIndices[i] = readIdx(vIdxSize, false);
+
+      const texCount = dv.getInt32(off, true); off += 4;
+      const texPaths = [];
+      for (let i = 0; i < texCount; i++) {
+        texPaths.push(normalizeAssetPath(readText()).toLowerCase());
+      }
+
+      const matCount = dv.getInt32(off, true); off += 4;
+      const group = new THREE.Group();
+      group.name = modelNameEn || modelNameJp || fileName.replace(/\.pmx$/i, '');
+      const texLoader = new THREE.TextureLoader();
+
+      let idxCursor = 0;
+      for (let m = 0; m < matCount; m++) {
+        const mNameJp = readText();
+        const mNameEn = readText();
+        const dr = dv.getFloat32(off, true), dg = dv.getFloat32(off + 4, true), db = dv.getFloat32(off + 8, true), da = dv.getFloat32(off + 12, true);
+        off += 65;
+        const texIdx = readIdx(tIdxSize, true);
+        readIdx(tIdxSize, true);
+        off += 1;
+        const toonFlag = u8[off++];
+        if (toonFlag === 0) readIdx(tIdxSize, true);
+        else off += 1;
+        readText();
+        const mVertCount = dv.getInt32(off, true); off += 4;
+
+        if (mVertCount >= 3 && idxCursor + mVertCount <= idxCount) {
+          const subIdx = allIndices.slice(idxCursor, idxCursor + mVertCount);
+          const geom = new THREE.BufferGeometry();
+          geom.setAttribute('position', new THREE.BufferAttribute(allPos, 3));
+          geom.setAttribute('normal', new THREE.BufferAttribute(allNorm, 3));
+          geom.setAttribute('uv', new THREE.BufferAttribute(allUv, 2));
+          geom.setIndex(new THREE.BufferAttribute(subIdx, 1));
+
+          let mapTex = null;
+          if (texIdx >= 0 && texPaths[texIdx]) {
+            const resolvedUrl = findXpsTextureUrl(urlMap, texPaths[texIdx]);
+            if (resolvedUrl) {
+              mapTex = texLoader.load(resolvedUrl);
+              mapTex.colorSpace = THREE.SRGBColorSpace;
+              mapTex.wrapS = THREE.RepeatWrapping;
+              mapTex.wrapT = THREE.RepeatWrapping;
+            }
+          }
+
+          const mat = new THREE.MeshStandardMaterial({
+            name: mNameEn || mNameJp || `Mat_${m}`,
+            map: mapTex,
+            color: mapTex ? 0xffffff : new THREE.Color(dr, dg, db),
+            roughness: 0.75,
+            metalness: 0.05,
+            transparent: da < 0.99,
+            opacity: da,
+            side: THREE.DoubleSide
+          });
+          const mesh = new THREE.Mesh(geom, mat);
+          mesh.name = mNameEn || mNameJp || `Part_${m + 1}`;
+          group.add(mesh);
+        }
+        idxCursor += mVertCount;
+      }
+
+      // Baca hierarki Bone PMX
+      try {
+        if (off + 4 <= u8.length) {
+          const pmxBoneCount = dv.getInt32(off, true); off += 4;
+          const pmxBones = [];
+          for (let b = 0; b < pmxBoneCount && off < u8.length; b++) {
+            const bNameJp = readText();
+            const bNameEn = readText();
+            const bx = dv.getFloat32(off, true) * 0.08;
+            const by = dv.getFloat32(off + 4, true) * 0.08;
+            const bz = -dv.getFloat32(off + 8, true) * 0.08;
+            off += 12;
+            const parentIdx = readIdx(bIdxSize, true);
+            off += 4; // layer
+            const flags = dv.getUint16(off, true); off += 2;
+            if (flags & 0x0001) off += bIdxSize; else off += 12;
+            if ((flags & 0x0100) || (flags & 0x0200)) off += bIdxSize + 4;
+            if (flags & 0x0400) off += 12;
+            if (flags & 0x0800) off += 24;
+            if (flags & 0x2000) off += 4;
+            if (flags & 0x0020) {
+              off += bIdxSize + 4 + 4;
+              const linkCount = dv.getInt32(off, true); off += 4;
+              for (let l = 0; l < linkCount; l++) {
+                off += bIdxSize;
+                const hasLimit = u8[off++];
+                if (hasLimit) off += 24;
+              }
+            }
+            const bone = new THREE.Bone();
+            bone.name = bNameEn || bNameJp || `Bone_${b}`;
+            bone.position.set(bx, by, bz);
+            pmxBones.push({ bone, parentIndex: parentIdx });
+          }
+          if (pmxBones.length > 0) {
+            const rootBones = [];
+            pmxBones.forEach(entry => {
+              if (entry.parentIndex >= 0 && entry.parentIndex < pmxBones.length) {
+                pmxBones[entry.parentIndex].bone.add(entry.bone);
+              } else {
+                rootBones.push(entry.bone);
+              }
+            });
+            rootBones.forEach(rb => group.add(rb));
+            group.userData.skeleton = new THREE.Skeleton(pmxBones.map(entry => entry.bone));
+          }
+        }
+      } catch (e) { /* lanjut tanpa bone jika data PMX terpotong */ }
+
+      return group;
+    }
+
+    // Sanitasi GLB / GLTF agar indeks skin & joint rusak tidak memicu error
+    function sanitizeGltfJsonObject(json) {
+      if (!json || typeof json !== 'object') return json;
+      const nodes = Array.isArray(json.nodes) ? json.nodes : [];
+      if (Array.isArray(json.skins)) {
+        json.skins = json.skins.map((skin) => {
+          if (!skin || !Array.isArray(skin.joints)) return skin;
+          skin.joints = skin.joints.filter((jIdx) => Number.isInteger(jIdx) && jIdx >= 0 && jIdx < nodes.length && nodes[jIdx] != null);
+          if (skin.skeleton !== undefined && (!Number.isInteger(skin.skeleton) || skin.skeleton < 0 || skin.skeleton >= nodes.length || !nodes[skin.skeleton])) {
+            delete skin.skeleton;
+          }
+          return skin;
+        }).filter((s) => s && Array.isArray(s.joints) && s.joints.length > 0);
+        if (!json.skins.length) delete json.skins;
+      }
+      nodes.forEach((node) => {
+        if (!node || typeof node !== 'object') return;
+        if (Array.isArray(node.children)) {
+          node.children = node.children.filter((cIdx) => Number.isInteger(cIdx) && cIdx >= 0 && cIdx < nodes.length && nodes[cIdx] != null);
+        }
+        if (node.skin !== undefined && (!json.skins || node.skin < 0 || node.skin >= json.skins.length)) {
+          delete node.skin;
+        }
+      });
+      return json;
+    }
+
+    function sanitizeGlbOrGltfBuffer(buffer, isGlb) {
+      try {
+        if (!isGlb) {
+          const text = new TextDecoder('utf-8').decode(buffer);
+          const json = sanitizeGltfJsonObject(JSON.parse(text));
+          return new TextEncoder().encode(JSON.stringify(json)).buffer;
+        }
+        if (buffer.byteLength < 20) return buffer;
+        const dv = new DataView(buffer);
+        if (dv.getUint32(0, true) !== 0x46546C67) return buffer;
+        const jsonChunkLen = dv.getUint32(12, true);
+        const jsonChunkType = dv.getUint32(16, true);
+        if (jsonChunkType !== 0x4E4F534A || 20 + jsonChunkLen > buffer.byteLength) return buffer;
+
+        const rawJsonBytes = new Uint8Array(buffer, 20, jsonChunkLen);
+        const jsonObj = sanitizeGltfJsonObject(JSON.parse(new TextDecoder('utf-8').decode(rawJsonBytes)));
+        const encodedJson = new TextEncoder().encode(JSON.stringify(jsonObj));
+        const paddedLen = (encodedJson.length + 3) & ~3;
+        const paddedJson = new Uint8Array(paddedLen);
+        paddedJson.fill(0x20);
+        paddedJson.set(encodedJson);
+
+        const restBytes = new Uint8Array(buffer, 20 + jsonChunkLen);
+        const totalLen = 20 + paddedLen + restBytes.length;
+        const outBuf = new ArrayBuffer(totalLen);
+        const outDv = new DataView(outBuf);
+        const outU8 = new Uint8Array(outBuf);
+
+        outDv.setUint32(0, 0x46546C67, true);
+        outDv.setUint32(4, dv.getUint32(4, true), true);
+        outDv.setUint32(8, totalLen, true);
+        outDv.setUint32(12, paddedLen, true);
+        outDv.setUint32(16, 0x4E4F534A, true);
+        outU8.set(paddedJson, 20);
+        outU8.set(restBytes, 20 + paddedLen);
+        return outBuf;
+      } catch (e) {
+        return buffer;
+      }
+    }
+
+    // Ekstraktor RAR4/RAR5 dengan pra-ambil wasmBinary eksplisit
+    let cachedUnrarMod = null;
+    let cachedUnrarWasm = null;
+    async function getUnrarExtractor(buffer) {
+      if (!cachedUnrarMod) {
+        if (window.unrar && typeof window.unrar.createExtractorFromData === 'function') {
+          cachedUnrarMod = window.unrar;
+        } else {
+          const cdnSources = [
+            new URL('./lib/unrar/index.esm.js', document.baseURI).href,
+            'https://cdn.jsdelivr.net/npm/node-unrar-js@2.0.2/dist/esm/index.esm.js',
+            'https://esm.sh/node-unrar-js@2.0.2?bundle'
+          ];
+          for (const src of cdnSources) {
+            try {
+              cachedUnrarMod = await import(src);
+              if (cachedUnrarMod) break;
+            } catch (err) { /* coba CDN berikutnya */ }
+          }
+        }
+      }
+      if (!cachedUnrarWasm) {
+        const wasmSources = [
+          './lib/unrar/unrar.wasm',
+          'https://cdn.jsdelivr.net/npm/node-unrar-js@2.0.2/dist/js/unrar.wasm',
+          'https://unpkg.com/node-unrar-js@2.0.2/dist/js/unrar.wasm'
+        ];
+        for (const wUrl of wasmSources) {
+          try {
+            const wasmResp = await fetch(wUrl);
+            if (wasmResp.ok) {
+              cachedUnrarWasm = await wasmResp.arrayBuffer();
+              break;
+            }
+          } catch (e) { /* coba sumber wasm berikutnya */ }
+        }
+      }
+      const createFn = cachedUnrarMod?.createExtractorFromData || cachedUnrarMod?.default?.createExtractorFromData;
+      if (typeof createFn !== 'function') {
+        throw new Error('Pustaka ekstraktor RAR tidak tersedia.');
+      }
+      const opts = { data: buffer };
+      if (cachedUnrarWasm) opts.wasmBinary = cachedUnrarWasm;
+      return await createFn(opts);
+    }
+
+    async function extractArchiveToMap(file) {
+      const name = file.name.toLowerCase();
+      const buffer = await file.arrayBuffer();
+      const map = new Map();
+
+      if (name.endsWith('.arc')) {
+        return await extractMhguArcToMap(buffer, file.name);
+      }
+
+      if (name.endsWith('.zip')) {
+        const zip = await JSZip.loadAsync(buffer);
+        const entries = Object.values(zip.files).filter(f => !f.dir);
+        for (const entry of entries) {
+          const cleanName = normalizeAssetPath(entry.name);
+          if (/\.(ini|txt|ascii|vmt|obj|mtl|dae)$/i.test(cleanName)) {
+            map.set(cleanName, await entry.async('string'));
+          } else {
+            map.set(cleanName, await entry.async('arraybuffer'));
+          }
+        }
+        return map;
+      }
+
+      if (name.endsWith('.rar')) {
+        const extractor = await getUnrarExtractor(buffer);
+        const extracted = extractor.extract();
+        for (const f of Array.from(extracted.files || [])) {
+          if (f.fileHeader.flags.directory || !f.extraction) continue;
+          const relPath = normalizeAssetPath(f.fileHeader.name);
+          const ab = f.extraction.buffer.slice(f.extraction.byteOffset, f.extraction.byteOffset + f.extraction.byteLength);
+          if (/\.(ini|txt|ascii|vmt|obj|mtl|dae)$/i.test(relPath)) {
+            map.set(relPath, new TextDecoder('utf-8', { fatal: false }).decode(ab));
+          } else {
+            map.set(relPath, ab);
+          }
+        }
+        return map;
+      }
+
+      if (name.endsWith('.7z')) {
+        const SevenZip = await window.SevenZip();
+        const inPath = '/input.7z';
+        const outDir = '/out7z';
+        SevenZip.FS.writeFile(inPath, new Uint8Array(buffer));
+        SevenZip.FS.mkdir(outDir);
+        SevenZip.callMain(['x', inPath, `-o${outDir}`, '-y']);
+        const walkFs = (dir) => {
+          for (const item of SevenZip.FS.readdir(dir)) {
+            if (item === '.' || item === '..') continue;
+            const full = `${dir}/${item}`;
+            if (SevenZip.FS.isDir(SevenZip.FS.stat(full).mode)) {
+              walkFs(full);
+            } else {
+              const rel = normalizeAssetPath(full.slice(outDir.length + 1));
+              const bytes = SevenZip.FS.readFile(full);
+              const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+              if (/\.(ini|txt|ascii|vmt|obj|mtl|dae)$/i.test(rel)) {
+                map.set(rel, new TextDecoder('utf-8', { fatal: false }).decode(ab));
+              } else {
+                map.set(rel, ab);
+              }
+            }
+          }
+        };
+        walkFs(outDir);
+        return map;
+      }
+
+      return null;
+    }
+
+    async function processResourceMapBundle(resourceMap, bundleName) {
+      // 1. Buka arsip bersarang (.zip / .rar / .7z / .arc) secara rekursif
+      for (const [rPath, rData] of Array.from(resourceMap.entries())) {
+        const lowNested = rPath.toLowerCase();
+        if (lowNested.endsWith('.zip') && rData instanceof ArrayBuffer) {
+          try {
+            const innerZip = await JSZip.loadAsync(rData);
+            for (const entry of Object.values(innerZip.files).filter(f => !f.dir)) {
+              const fullInner = normalizeAssetPath(`${rPath}/${entry.name}`);
+              if (/\.(ini|txt|ascii|vmt|obj|mtl|dae)$/i.test(entry.name)) {
+                resourceMap.set(fullInner, await entry.async('string'));
+              } else {
+                resourceMap.set(fullInner, await entry.async('arraybuffer'));
+              }
+            }
+          } catch (e) { /* lanjut */ }
+        } else if (lowNested.endsWith('.rar') && rData instanceof ArrayBuffer) {
+          try {
+            const innerExt = await getUnrarExtractor(rData);
+            for (const f of innerExt.extract().files) {
+              if (f.fileHeader.flags.directory || !f.extraction) continue;
+              const fullInner = normalizeAssetPath(`${rPath}/${f.fileHeader.name}`);
+              const ab = f.extraction.buffer.slice(f.extraction.byteOffset, f.extraction.byteOffset + f.extraction.byteLength);
+              if (/\.(ini|txt|ascii|vmt|obj|mtl|dae)$/i.test(f.fileHeader.name)) {
+                resourceMap.set(fullInner, new TextDecoder('utf-8', { fatal: false }).decode(ab));
+              } else {
+                resourceMap.set(fullInner, ab);
+              }
+            }
+          } catch (e) { /* lanjut */ }
+        } else if (lowNested.endsWith('.arc') && rData instanceof ArrayBuffer) {
+          const arcInner = await extractMhguArcToMap(rData, rPath.split('/').pop());
+          if (arcInner) {
+            for (const [ak, av] of arcInner.entries()) {
+              resourceMap.set(normalizeAssetPath(`${rPath}/${ak}`), av);
+            }
+          }
+        }
+      }
+
+      // 2. Cek bundel 3DMigoto (.buf + .ib)
+      const migotoGroup = await parse3DMigotoBundle(resourceMap, bundleName);
+      if (migotoGroup) {
+        setupImportedModel(migotoGroup, bundleName);
+        return true;
+      }
+
+      const urlMap = await prepareResourceBlobUrls(resourceMap);
+      const manager = new THREE.LoadingManager();
+      manager.setURLModifier((url) => {
+        const clean = normalizeAssetPath(decodeURIComponent(url)).toLowerCase();
+        const base = clean.split('/').pop();
+        return urlMap.get(clean) || urlMap.get(base) || findXpsTextureUrl(urlMap, base) || url;
+      });
+
+      let loadedAny = false;
+      for (const [rPath, rData] of Array.from(resourceMap.entries())) {
+        const normPath = normalizeAssetPath(rPath);
+        const low = normPath.toLowerCase();
+        const base = normPath.split('/').pop();
+        const blobUrl = urlMap.get(low) || urlMap.get(base.toLowerCase());
+        const fmt = detectFileFormatByMagic(normPath, rData);
+
+        if ((fmt === 'glb' || fmt === 'gltf') && rData instanceof ArrayBuffer) {
+          const cleanBuf = sanitizeGlbOrGltfBuffer(rData, fmt === 'glb');
+          const resourceBasePath = normPath.includes('/') ? normPath.slice(0, normPath.lastIndexOf('/') + 1) : '';
+          const gltf = await new Promise((res, rej) => new GLTFLoader(manager).parse(cleanBuf, resourceBasePath, res, rej));
+          setupImportedModel(gltf.scene, base.replace(/\.[^.]+$/, ''));
+          loadedAny = true;
+        } else if (fmt === 'fbx' && rData instanceof ArrayBuffer) {
+          const fbx = await new Promise((res, rej) => new FBXLoader(manager).load(blobUrl, res, undefined, rej));
+          setupImportedModel(fbx, base.replace(/\.[^.]+$/, ''));
+          loadedAny = true;
+        } else if (fmt === 'obj') {
+          const objText = typeof rData === 'string' ? rData : new TextDecoder('utf-8', { fatal: false }).decode(rData);
+          const objLoader = new OBJLoader(manager);
+          const mtlEntry = Array.from(resourceMap.entries()).find(([p]) => p.toLowerCase().endsWith('.mtl'));
+          if (mtlEntry) {
+            const mtlText = typeof mtlEntry[1] === 'string' ? mtlEntry[1] : new TextDecoder('utf-8', { fatal: false }).decode(mtlEntry[1]);
+            const mats = new MTLLoader(manager).parse(mtlText, '');
+            mats.preload();
+            objLoader.setMaterials(mats);
+          }
+          const objGroup = objLoader.parse(objText);
+          setupImportedModel(objGroup, base.replace(/\.[^.]+$/, ''));
+          loadedAny = true;
+        } else if (fmt === 'dae') {
+          const daeText = typeof rData === 'string' ? rData : new TextDecoder('utf-8', { fatal: false }).decode(rData);
+          const dae = new ColladaLoader(manager).parse(daeText, '');
+          setupImportedModel(dae.scene, base.replace(/\.[^.]+$/, ''));
+          loadedAny = true;
+        } else if (fmt === 'xps') {
+          const xpsGroup = parseXpsToGroup(rData, base, urlMap);
+          if (xpsGroup) {
+            setupImportedModel(xpsGroup, base.replace(/(\.mesh)?\.ascii$/i, '').replace(/\.(xps|mesh)$/i, ''));
+            loadedAny = true;
+          }
+        } else if ((fmt === 'pmx' || fmt === 'pmd') && rData instanceof ArrayBuffer) {
+          const mmdGroup = await parseMmdNativeToGroup(rData, base, urlMap);
+          setupImportedModel(mmdGroup, base.replace(/\.[^.]+$/, ''));
+          loadedAny = true;
+        } else if (fmt === 'mod' && rData instanceof ArrayBuffer) {
+          const modGroup = parseMtFrameworkModToGroup(rData, base);
+          if (modGroup) {
+            setupImportedModel(modGroup, base.replace(/\.mod$/i, ''));
+            loadedAny = true;
+          }
+        }
+      }
+
+      if (!loadedAny) {
+        const allPaths = Array.from(resourceMap.keys());
+        const sampleNames = allPaths.slice(0, 6).map(k => k.split('/').pop()).join(', ');
+        showToast(
+          allPaths.length
+            ? `Isi arsip (${allPaths.length} file: ${sampleNames}) belum memuat mesh 3D yang valid.`
+            : 'Arsip kosong atau gagal diekstrak.',
+          true
+        );
+      }
+      return loadedAny;
+    }
+
+    // Daftarkan objek hasil impor ke dalam scene & daftar bagian
+    function setupImportedModel(rootObj, modelName) {
+      document.getElementById('empty-hint').style.display = 'none';
+      const groupId = 'mdl_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      workspaceGroup.add(rootObj);
+
+      const mdlRecord = { id: groupId, name: modelName, root: rootObj, collapsed: false };
+      models.push(mdlRecord);
+
+      const newlyAddedParts = [];
+      let hasBoneHierarchy = Boolean(rootObj.userData && rootObj.userData.skeleton);
+      let meshLayerIdx = 0;
+
+      rootObj.traverse((child) => {
+        if (child.isBone || (child.isSkinnedMesh && child.skeleton)) {
+          hasBoneHierarchy = true;
+        }
+        if (child.isMesh) {
+          child.userData.basePos = child.position.clone();
+          child.userData.baseRot = child.rotation.clone();
+          child.userData.baseScale = child.scale.clone();
+
+          const mats = Array.isArray(child.material) ? child.material : [child.material];
+          mats.forEach((m) => {
+            if (!m) return;
+            if (m.opacity === 0) m.opacity = 1;
+            if (m.transparent && !m.map && m.opacity >= 0.99) m.transparent = false;
+            if (m.map) {
+              m.map.colorSpace = THREE.SRGBColorSpace;
+              m.map.needsUpdate = true;
+              if (m.color && m.color.r < 0.25 && m.color.g < 0.25 && m.color.b < 0.25) {
+                m.color.setHex(0xffffff);
+              }
+            } else if (m.color && m.color.r === 0 && m.color.g === 0 && m.color.b === 0) {
+              m.color.setHex(0xe2e8f0);
+            }
+            if (typeof m.metalness === 'number' && m.metalness > 0.85 && m.map) {
+              m.metalness = 0.05;
+            }
+            if (m.vertexColors && !child.geometry?.attributes?.color) {
+              m.vertexColors = false;
+            }
+            m.polygonOffset = true;
+            m.polygonOffsetFactor = -0.1 * meshLayerIdx;
+            m.polygonOffsetUnits = -1;
+            m.needsUpdate = true;
+          });
+          meshLayerIdx++;
+
+          // Deteksi varian opsional XNALara/XPS (mengandung '|' atau prefix '-','*')
+          const isVar = Boolean(child.userData.isOptionalVariant) || /\|/.test(child.name) || /^[-*]/.test(child.name) || /^\d+_[*-]/.test(child.name);
+          if (isVar) child.visible = false;
+
+          const partEntry = {
+            id: 'part_' + parts.length + '_' + Math.random().toString(36).slice(2, 5),
+            modelId: groupId,
+            label: child.name || `Bagian_${parts.length + 1}`,
+            obj: child,
+            checked: child.visible,
+            isVariant: isVar,
+            state: { px: 0, py: 0, pz: 0, rx: 0, ry: 0, rz: 0, su: 1, sx: 1, sy: 1, sz: 1 }
+          };
+          parts.push(partEntry);
+          newlyAddedParts.push(partEntry);
+        }
+      });
+
+      // Jika semua bagian terdeteksi opsional, tampilkan semuanya agar kanvas tidak kosong
+      if (newlyAddedParts.length > 0 && newlyAddedParts.every(p => !p.checked)) {
+        newlyAddedParts.forEach(p => {
+          p.checked = true;
+          p.obj.visible = true;
+        });
+      }
+
+      // Buat SkeletonHelper untuk model yang memiliki Bone
+      if (hasBoneHierarchy) {
+        rootObj.updateMatrixWorld(true);
+        const collectedBones = [];
+        rootObj.traverse((n) => {
+          if (n.isBone && !collectedBones.includes(n)) collectedBones.push(n);
+        });
+        if (!collectedBones.length && rootObj.userData?.skeleton?.bones) {
+          collectedBones.push(...rootObj.userData.skeleton.bones);
+        }
+
+        const helper = new THREE.SkeletonHelper(rootObj);
+        helper.material.depthTest = false;
+        helper.material.depthWrite = false;
+        helper.material.transparent = true;
+        helper.material.opacity = 0.95;
+        helper.renderOrder = 999;
+
+        const jointPositions = new Float32Array(collectedBones.length * 3);
+        const jointGeom = new THREE.BufferGeometry();
+        jointGeom.setAttribute('position', new THREE.BufferAttribute(jointPositions, 3));
+        const jointPoints = new THREE.Points(
+          jointGeom,
+          new THREE.PointsMaterial({ color: 0x38bdf8, size: 6, sizeAttenuation: false, depthTest: false, depthWrite: false })
+        );
+        jointPoints.renderOrder = 1000;
+        helper.add(jointPoints);
+
+        helper.visible = skelOn;
+        helper.userData.modelId = groupId;
+        helper.userData.bones = collectedBones;
+        helper.userData.targetObj = rootObj;
+        helper.userData.jointPoints = jointPoints;
+        scene.add(helper);
+        skelHelpers.push(helper);
+        updateBoneHierarchyUI();
+
+        // Otomatis tampilkan Skeleton overlay saat model ber-rig diimpor
+        if (collectedBones.length > 0 && !skelOn) {
+          skelOn = true;
+          const skelBtn = document.getElementById('btn-skel');
+          if (skelBtn) skelBtn.classList.add('active');
+          helper.visible = true;
+        }
+      }
+
+      renderPartList();
+      focusCameraOnWorkspace();
+      showToast(`Berhasil memuat: ${modelName} (${newlyAddedParts.length} bagian)`);
+    }
+
+    function getCheckedParts() {
+      return parts.filter(p => p.checked && p.obj.visible);
+    }
+
+    function syncGizmoAttachment() {
+      const checked = getCheckedParts();
+      if (transformGizmo.enabled && checked.length > 0) {
+        transformGizmo.attach(checked[0].obj);
+        transformGizmo.visible = true;
+      } else {
+        transformGizmo.detach();
+        transformGizmo.visible = false;
+      }
+    }
+
+    function applyTransformToPart(part) {
+      const { obj, state } = part;
+      const bp = obj.userData.basePos || new THREE.Vector3();
+      const br = obj.userData.baseRot || new THREE.Euler();
+      const bs = obj.userData.baseScale || new THREE.Vector3(1, 1, 1);
+
+      obj.position.set(bp.x + state.px, bp.y + state.py, bp.z + state.pz);
+      obj.rotation.set(
+        br.x + THREE.MathUtils.degToRad(state.rx),
+        br.y + THREE.MathUtils.degToRad(state.ry),
+        br.z + THREE.MathUtils.degToRad(state.rz)
+      );
+      obj.scale.set(
+        bs.x * state.su * state.sx,
+        bs.y * state.su * state.sy,
+        bs.z * state.su * state.sz
+      );
+    }
+
+    function renderPartList() {
+      const container = document.getElementById('part-list');
+      container.innerHTML = '';
+      models.forEach((mdl) => {
+        const mdlParts = parts.filter(p => p.modelId === mdl.id);
+        if (!mdlParts.length) return;
+
+        const box = document.createElement('div');
+        box.className = 'grp-box';
+
+        const head = document.createElement('div');
+        head.className = 'grp-head';
+        head.innerHTML = `<span class="grp-title">📦 ${mdl.name} (${mdlParts.length})</span>`;
+
+        const delGrpBtn = document.createElement('button');
+        delGrpBtn.className = 'mini-btn del';
+        delGrpBtn.textContent = 'Hapus';
+        delGrpBtn.onclick = () => {
+          transformGizmo.detach();
+          workspaceGroup.remove(mdl.root);
+          for (let i = parts.length - 1; i >= 0; i--) {
+            if (parts[i].modelId === mdl.id) parts.splice(i, 1);
+          }
+          for (let i = skelHelpers.length - 1; i >= 0; i--) {
+            if (skelHelpers[i].userData.modelId === mdl.id) {
+              scene.remove(skelHelpers[i]);
+              skelHelpers.splice(i, 1);
+            }
+          }
+          const idx = models.indexOf(mdl);
+          if (idx >= 0) models.splice(idx, 1);
+          if (!models.length) document.getElementById('empty-hint').style.display = 'flex';
+          updateBoneHierarchyUI();
+          renderPartList();
+        };
+        head.appendChild(delGrpBtn);
+
+        const body = document.createElement('div');
+        body.className = 'grp-body' + (mdl.collapsed ? ' collapsed' : '');
+        head.querySelector('.grp-title').onclick = () => {
+          mdl.collapsed = !mdl.collapsed;
+          body.classList.toggle('collapsed', mdl.collapsed);
+        };
+
+        mdlParts.forEach((p) => {
+          const item = document.createElement('div');
+          item.className = 'part-item' + (p.checked ? ' checked' : '');
+
+          const chk = document.createElement('input');
+          chk.type = 'checkbox';
+          chk.className = 'part-chk';
+          chk.checked = p.checked;
+          chk.onchange = () => {
+            p.checked = chk.checked;
+            p.obj.visible = chk.checked;
+            item.classList.toggle('checked', p.checked);
+            updateActiveLabels();
+            syncGizmoAttachment();
+          };
+
+          const lbl = document.createElement('span');
+          lbl.className = 'part-name';
+          lbl.textContent = p.label;
+          lbl.onclick = () => {
+            chk.checked = !chk.checked;
+            chk.onchange();
+          };
+
+          const actionsWrap = document.createElement('div');
+          actionsWrap.className = 'part-actions';
+          if (p.isVariant) {
+            const badge = document.createElement('span');
+            badge.className = 'part-badge';
+            badge.textContent = 'Opsi';
+            actionsWrap.appendChild(badge);
+          }
+
+          const visBtn = document.createElement('button');
+          visBtn.className = 'mini-btn' + (p.obj.visible ? '' : ' off');
+          visBtn.textContent = p.obj.visible ? '👁' : '🚫';
+          visBtn.onclick = () => {
+            p.obj.visible = !p.obj.visible;
+            p.checked = p.obj.visible;
+            renderPartList();
+          };
+
+          const delPartBtn = document.createElement('button');
+          delPartBtn.className = 'mini-btn del';
+          delPartBtn.textContent = '🗑';
+          delPartBtn.onclick = () => {
+            if (transformGizmo.object === p.obj) transformGizmo.detach();
+            if (p.obj.parent) p.obj.parent.remove(p.obj);
+            const pIdx = parts.indexOf(p);
+            if (pIdx >= 0) parts.splice(pIdx, 1);
+            const remParts = parts.filter(item => item.modelId === mdl.id);
+            if (!remParts.length) {
+              workspaceGroup.remove(mdl.root);
+              const mIdx = models.indexOf(mdl);
+              if (mIdx >= 0) models.splice(mIdx, 1);
+            }
+            if (!models.length) document.getElementById('empty-hint').style.display = 'flex';
+            renderPartList();
+          };
+
+          actionsWrap.append(visBtn, delPartBtn);
+          item.append(chk, lbl, actionsWrap);
+          body.appendChild(item);
+        });
+
+        box.append(head, body);
+        container.appendChild(box);
+      });
+      updateActiveLabels();
+      syncGizmoAttachment();
+    }
+
+    function updateActiveLabels() {
+      const cnt = getCheckedParts().length;
+      document.getElementById('active-label').textContent = cnt
+        ? `Mengubah ${cnt} bagian aktif (☑)`
+        : 'Ceklis bagian yang ingin diubah';
+      document.getElementById('sculpt-label').textContent = cnt
+        ? `Memahat ${cnt} bagian aktif (☑)`
+        : 'Ceklis bagian yang ingin dipahat (☑)';
+    }
+
+    function updateBoneHierarchyUI() {
+      const treeEl = document.getElementById('bone-tree');
+      const countEl = document.getElementById('bone-count-lbl');
+      const allBones = [];
+      skelHelpers.forEach(h => {
+        if (h.userData.bones) allBones.push(...h.userData.bones);
+      });
+      countEl.textContent = allBones.length;
+      if (!allBones.length) {
+        treeEl.textContent = 'Belum ada bone pada scene.';
+        return;
+      }
+      treeEl.innerHTML = allBones.slice(0, 120).map((b, idx) => {
+        let depth = 0;
+        let p = b.parent;
+        while (p && p.isBone) { depth++; p = p.parent; }
+        const indent = '&nbsp;'.repeat(Math.min(depth * 2, 16));
+        return `<div class="bone-row">${indent}└ ${b.name || 'Bone_' + idx}</div>`;
+      }).join('');
+    }
+
+    function focusCameraOnWorkspace() {
+      workspaceGroup.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(workspaceGroup);
+      if (box.isEmpty()) return;
+      const center = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z, 0.25);
+
+      camera.near = Math.max(0.001, maxDim * 0.005);
+      camera.far = Math.max(200, maxDim * 50);
+      camera.updateProjectionMatrix();
+
+      controls.target.copy(center);
+      camera.position.set(center.x, center.y + maxDim * 0.12, center.z + maxDim * 2.1);
+      controls.update();
+    }
+
+    function importDdsBuffer(buf, fname) {
+      const tex = parseDdsTexture(buf, fname);
+      if (!tex) return;
+      const plane = new THREE.Mesh(
+        new THREE.PlaneGeometry(1, 1),
+        new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide })
+      );
+      plane.name = fname.replace(/\.dds$/i, '');
+      setupImportedModel(plane, plane.name);
+    }
+
+    function importBufBuffer(buf, fname) {
+      const dv = new DataView(buf);
+      const stride = [40, 36, 32, 28, 24].find(s => buf.byteLength % s === 0) || 32;
+      const count = Math.floor(buf.byteLength / stride);
+      if (count < 3) return;
+      const pos = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        pos[i * 3] = dv.getFloat32(i * stride, true);
+        pos[i * 3 + 1] = dv.getFloat32(i * stride + 4, true);
+        pos[i * 3 + 2] = dv.getFloat32(i * stride + 8, true);
+      }
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const pts = new THREE.Points(geom, new THREE.PointsMaterial({ color: 0x38bdf8, size: 0.015 }));
+      pts.name = fname.replace(/\.buf$/i, '');
+      setupImportedModel(pts, pts.name);
+    }
+
+    // Ekspor ASCII FBX 7.4 dengan menghormati visibilitas sub-mesh
+    function exportWorkspaceToFbxAscii(sourceGroup) {
+      const lines = [
+        '; FBX 7.4.0 project file',
+        'FBXHeaderExtension:  {',
+        '\tFBXHeaderVersion: 1003',
+        '\tFBXVersion: 7400',
+        '}',
+        'Objects:  {'
+      ];
+      let idCounter = 100000;
+      sourceGroup.updateMatrixWorld(true);
+      sourceGroup.traverse((obj) => {
+        if (!obj.isMesh || !obj.visible || !obj.geometry) return;
+        const geom = obj.geometry;
+        const pos = geom.attributes.position;
+        if (!pos) return;
+        const gId = idCounter++;
+        const mId = idCounter++;
+        const vArr = [];
+        const tmpV = new THREE.Vector3();
+        for (let i = 0; i < pos.count; i++) {
+          tmpV.fromBufferAttribute(pos, i).applyMatrix4(obj.matrixWorld);
+          vArr.push(tmpV.x.toFixed(5), tmpV.y.toFixed(5), tmpV.z.toFixed(5));
+        }
+        const idxAttr = geom.index;
+        const pArr = [];
+        if (idxAttr) {
+          for (let i = 0; i + 2 < idxAttr.count; i += 3) {
+            pArr.push(idxAttr.getX(i), idxAttr.getX(i + 1), -(idxAttr.getX(i + 2) + 1));
+          }
+        } else {
+          for (let i = 0; i + 2 < pos.count; i += 3) {
+            pArr.push(i, i + 1, -(i + 2 + 1));
+          }
+        }
+        lines.push(`\tGeometry: ${gId}, "Geometry::${obj.name}", "Mesh" {`);
+        lines.push(`\t\tVertices: *${vArr.length} {\n\t\t\ta: ${vArr.join(',')}\n\t\t}`);
+        lines.push(`\t\tPolygonVertexIndex: *${pArr.length} {\n\t\t\ta: ${pArr.join(',')}\n\t\t}`);
+        lines.push('\t}');
+        lines.push(`\tModel: ${mId}, "Model::${obj.name}", "Mesh" {\n\t\tVersion: 232\n\t}`);
+      });
+      lines.push('}');
+      return lines.join('\n');
+    }
+
+    // =========================================================================
+    // EVENT LISTENER TOPBAR & PANEL
+    // =========================================================================
+    document.getElementById('btn-import').onclick = () => document.getElementById('file-input').click();
+    document.getElementById('btn-toggle-panel').onclick = (e) => {
+      const panel = document.getElementById('panel');
+      const hidden = panel.classList.toggle('collapsed');
+      e.target.textContent = hidden ? 'Tampilkan Panel' : 'Sembunyikan Panel';
+    };
+    document.getElementById('btn-focus').onclick = focusCameraOnWorkspace;
+
+    function setInteractionMode(newMode) {
+      interactionMode = newMode;
+      const btn = document.getElementById('btn-mode-cycle');
+      if (interactionMode === 'camera') {
+        btn.textContent = 'Mode Kamera';
+        btn.classList.remove('mode-active');
+        controls.enabled = true;
+        transformGizmo.enabled = false;
+        transformGizmo.visible = false;
+        transformGizmo.detach();
+      } else if (interactionMode === 'transform') {
+        btn.textContent = 'Mode Transform';
+        btn.classList.add('mode-active');
+        controls.enabled = true;
+        transformGizmo.enabled = true;
+        syncGizmoAttachment();
+      } else {
+        btn.textContent = 'Mode Sculpt';
+        btn.classList.add('mode-active');
+        controls.enabled = false;
+        transformGizmo.enabled = false;
+        transformGizmo.visible = false;
+        transformGizmo.detach();
+      }
+      document.getElementById('btn-gizmo-toggle').textContent = transformGizmo.enabled ? '🎯 Gizmo 3D: ON' : '🎯 Gizmo 3D: OFF';
+    }
+
+    document.getElementById('btn-mode-cycle').onclick = () => {
+      const order = ['camera', 'transform', 'sculpt'];
+      const next = order[(order.indexOf(interactionMode) + 1) % order.length];
+      setInteractionMode(next);
+    };
+
+    document.querySelectorAll('.mode-tab').forEach(tab => {
+      tab.onclick = () => {
+        document.querySelectorAll('.mode-tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        const target = tab.dataset.tab;
+        document.getElementById('tab-parts').style.display = target === 'parts' ? 'block' : 'none';
+        document.getElementById('tab-edit').style.display = target === 'edit' ? 'block' : 'none';
+        document.getElementById('tab-sculpt').style.display = target === 'sculpt' ? 'block' : 'none';
+        document.getElementById('tab-skel').style.display = target === 'skel' ? 'block' : 'none';
+      };
+    });
+
+    // Kontrol Tab Kitbash & Transform
+    document.getElementById('btn-gizmo-toggle').onclick = () => {
+      setInteractionMode(transformGizmo.enabled ? 'camera' : 'transform');
+    };
+    document.querySelectorAll('.gizmo-mode-btn').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('.gizmo-mode-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        transformGizmo.setMode(btn.dataset.gmode);
+      };
+    });
+
+    document.getElementById('btn-dup-part').onclick = () => {
+      const checked = getCheckedParts();
+      if (!checked.length) return showToast('Ceklis bagian yang ingin diduplikat.', true);
+      checked.forEach((p) => {
+        const cloneObj = p.obj.clone();
+        cloneObj.geometry = p.obj.geometry.clone();
+        cloneObj.position.x += 0.08;
+        cloneObj.name = `${p.label}_Copy`;
+        cloneObj.userData.basePos = cloneObj.position.clone();
+        cloneObj.userData.baseRot = cloneObj.rotation.clone();
+        cloneObj.userData.baseScale = cloneObj.scale.clone();
+        if (p.obj.parent) p.obj.parent.add(cloneObj);
+        parts.push({
+          id: 'part_' + parts.length + '_' + Math.random().toString(36).slice(2, 5),
+          modelId: p.modelId,
+          label: cloneObj.name,
+          obj: cloneObj,
+          checked: true,
+          isVariant: false,
+          state: { px: 0, py: 0, pz: 0, rx: 0, ry: 0, rz: 0, su: 1, sx: 1, sy: 1, sz: 1 }
+        });
+      });
+      renderPartList();
+      showToast(`Berhasil menduplikat ${checked.length} bagian.`);
+    };
+
+    document.getElementById('btn-del-part').onclick = () => {
+      const checked = getCheckedParts();
+      if (!checked.length) return showToast('Ceklis bagian yang ingin dihapus.', true);
+      transformGizmo.detach();
+      checked.forEach((p) => {
+        if (p.obj.parent) p.obj.parent.remove(p.obj);
+        const idx = parts.indexOf(p);
+        if (idx >= 0) parts.splice(idx, 1);
+      });
+      renderPartList();
+      showToast(`${checked.length} bagian dihapus.`);
+    };
+
+    ['px', 'py', 'pz', 'rx', 'ry', 'rz', 'su', 'sx', 'sy', 'sz'].forEach(key => {
+      const slider = document.getElementById(key);
+      slider.oninput = () => {
+        const val = parseFloat(slider.value);
+        const delta = val - sharedTransform[key];
+        sharedTransform[key] = val;
+        const valEl = document.getElementById('v-' + key);
+        if (key.startsWith('r')) valEl.textContent = `${val.toFixed(1)}°`;
+        else if (key.startsWith('s')) valEl.textContent = val.toFixed(2);
+        else valEl.textContent = val.toFixed(3);
+
+        getCheckedParts().forEach(p => {
+          if (key.startsWith('s')) p.state[key] = val;
+          else p.state[key] += delta;
+          applyTransformToPart(p);
+        });
+      };
+    });
+
+    // Material tint, roughness & wireframe overrides
+    document.getElementById('mat-tint').oninput = (e) => {
+      const hex = e.target.value;
+      getCheckedParts().forEach(p => {
+        const mats = Array.isArray(p.obj.material) ? p.obj.material : [p.obj.material];
+        mats.forEach(m => { if (m && m.color) m.color.set(hex); });
+      });
+    };
+    document.getElementById('btn-mat-reset').onclick = () => {
+      document.getElementById('mat-tint').value = '#ffffff';
+      getCheckedParts().forEach(p => {
+        const mats = Array.isArray(p.obj.material) ? p.obj.material : [p.obj.material];
+        mats.forEach(m => { if (m && m.color) m.color.setHex(0xffffff); });
+      });
+    };
+    document.getElementById('mat-rough').oninput = (e) => {
+      const r = parseFloat(e.target.value);
+      document.getElementById('v-mat-rough').textContent = r.toFixed(2);
+      getCheckedParts().forEach(p => {
+        const mats = Array.isArray(p.obj.material) ? p.obj.material : [p.obj.material];
+        mats.forEach(m => { if (m && typeof m.roughness === 'number') m.roughness = r; });
+      });
+    };
+
+    // Kontrol Kuas Sculpt (Grab, Inflate, Smooth, Flatten)
+    document.querySelectorAll('.brush-btn').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('.brush-btn').forEach(b => b.classList.remove('orange'));
+        btn.classList.add('orange');
+        brushType = btn.dataset.brush;
+        if (interactionMode !== 'sculpt') setInteractionMode('sculpt');
+      };
+    });
+    document.getElementById('sc-rad').oninput = (e) => {
+      brushRadius = parseFloat(e.target.value);
+      document.getElementById('v-sc-rad').textContent = brushRadius.toFixed(3);
+    };
+    document.getElementById('sc-str').oninput = (e) => {
+      brushStrength = parseFloat(e.target.value);
+      document.getElementById('v-sc-str').textContent = brushStrength.toFixed(2);
+    };
+    document.getElementById('btn-mirror-x').onclick = (e) => {
+      mirrorX = !mirrorX;
+      e.target.classList.toggle('active', mirrorX);
+    };
+    document.getElementById('btn-undo-sculpt').onclick = () => {
+      const snap = sculptUndoStack.pop();
+      if (!snap) return showToast('Tidak ada riwayat pahatan untuk diurungkan.', true);
+      snap.forEach(({ geom, posArray }) => {
+        geom.attributes.position.array.set(posArray);
+        geom.attributes.position.needsUpdate = true;
+        geom.computeVertexNormals();
+      });
+      showToast('Pahatan terakhir diurungkan.');
+    };
+
+    // Interaksi Kuas Pahat 3D pada Canvas
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    let isSculpting = false;
+    let lastHitPoint = null;
+
+    function applySculptStroke(clientX, clientY, isStart = false) {
+      if (interactionMode !== 'sculpt') return;
+      const targets = getCheckedParts().map(p => p.obj);
+      if (!targets.length) return;
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObjects(targets, false);
+      if (!hits.length) return;
+
+      const hit = hits[0];
+      const hitWorld = hit.point.clone();
+
+      if (isStart) {
+        const snapshot = targets.map(m => ({
+          geom: m.geometry,
+          posArray: new Float32Array(m.geometry.attributes.position.array)
+        }));
+        sculptUndoStack.push(snapshot);
+        if (sculptUndoStack.length > 15) sculptUndoStack.shift();
+        lastHitPoint = hitWorld.clone();
+      }
+
+      const dragDelta = lastHitPoint ? hitWorld.clone().sub(lastHitPoint) : new THREE.Vector3();
+      lastHitPoint = hitWorld.clone();
+
+      targets.forEach((mesh) => {
+        const geom = mesh.geometry;
+        const posAttr = geom.attributes.position;
+        const normAttr = geom.attributes.normal;
+        if (!posAttr) return;
+
+        const invMat = new THREE.Matrix4().copy(mesh.matrixWorld).invert();
+        const localHit = hitWorld.clone().applyMatrix4(invMat);
+        const localMirror = new THREE.Vector3(-hitWorld.x, hitWorld.y, hitWorld.z).applyMatrix4(invMat);
+        const localDrag = dragDelta.clone().transformDirection(invMat).multiplyScalar(dragDelta.length());
+
+        // Hitung titik rata-rata lokal dalam radius untuk kuas Smooth & Flatten
+        let avgX = 0, avgY = 0, avgZ = 0, avgCount = 0;
+        if (brushType === 'smooth' || brushType === 'flatten') {
+          const vScan = new THREE.Vector3();
+          for (let i = 0; i < posAttr.count; i++) {
+            vScan.fromBufferAttribute(posAttr, i);
+            if (vScan.distanceTo(localHit) < brushRadius) {
+              avgX += vScan.x; avgY += vScan.y; avgZ += vScan.z; avgCount++;
+            }
+          }
+          if (avgCount > 0) { avgX /= avgCount; avgY /= avgCount; avgZ /= avgCount; }
+        }
+
+        let modified = false;
+        const vTmp = new THREE.Vector3();
+        const nTmp = new THREE.Vector3();
+
+        for (let i = 0; i < posAttr.count; i++) {
+          vTmp.fromBufferAttribute(posAttr, i);
+          const d1 = vTmp.distanceTo(localHit);
+          const d2 = mirrorX ? vTmp.distanceTo(localMirror) : Infinity;
+          const d = Math.min(d1, d2);
+          if (d < brushRadius) {
+            const falloff = Math.cos((d / brushRadius) * (Math.PI * 0.5)) * brushStrength * 0.04;
+            if (brushType === 'grab') {
+              const useMirror = mirrorX && d2 < d1;
+              vTmp.x += (useMirror ? -localDrag.x : localDrag.x) * (falloff * 18);
+              vTmp.y += localDrag.y * (falloff * 18);
+              vTmp.z += localDrag.z * (falloff * 18);
+            } else if (brushType === 'inflate' && normAttr) {
+              nTmp.fromBufferAttribute(normAttr, i);
+              vTmp.addScaledVector(nTmp, falloff);
+            } else if (brushType === 'smooth' && avgCount > 0) {
+              const t = Math.min(1, falloff * 8);
+              vTmp.x += (avgX - vTmp.x) * t;
+              vTmp.y += (avgY - vTmp.y) * t;
+              vTmp.z += (avgZ - vTmp.z) * t;
+            } else if (brushType === 'flatten' && normAttr && avgCount > 0) {
+              nTmp.fromBufferAttribute(normAttr, i);
+              const toPlane = (avgX - vTmp.x) * nTmp.x + (avgY - vTmp.y) * nTmp.y + (avgZ - vTmp.z) * nTmp.z;
+              vTmp.addScaledVector(nTmp, toPlane * Math.min(1, falloff * 12));
+            }
+            posAttr.setXYZ(i, vTmp.x, vTmp.y, vTmp.z);
+            modified = true;
+          }
+        }
+        if (modified) {
+          posAttr.needsUpdate = true;
+          geom.computeVertexNormals();
+        }
+      });
+    }
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (interactionMode !== 'sculpt') return;
+      isSculpting = true;
+      applySculptStroke(e.clientX, e.clientY, true);
+    });
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      if (interactionMode !== 'sculpt' || !isSculpting) return;
+      applySculptStroke(e.clientX, e.clientY, false);
+    });
+    window.addEventListener('pointerup', () => {
+      isSculpting = false;
+      lastHitPoint = null;
+    });
+
+    // Handler Input File Utama
+    document.getElementById('file-input').onchange = async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+
+      try {
+        const looseMap = new Map();
+        for (const f of files) {
+          const lower = f.name.toLowerCase();
+          if (lower.endsWith('.zip') || lower.endsWith('.rar') || lower.endsWith('.7z') || lower.endsWith('.arc')) {
+            showToast(`Mengekstrak arsip ${f.name}...`);
+            const archiveMap = await extractArchiveToMap(f);
+            if (archiveMap && archiveMap.size > 0) {
+              await processResourceMapBundle(archiveMap, f.name.replace(/\.[^.]+$/, ''));
+            } else {
+              showToast(`Arsip ${f.name} kosong atau gagal diekstrak.`, true);
+            }
+          } else if (lower.endsWith('.ini') || lower.endsWith('.txt') || lower.endsWith('.ascii')) {
+            looseMap.set(f.name, await f.text());
+          } else {
+            looseMap.set(f.name, await f.arrayBuffer());
+          }
+        }
+
+        if (looseMap.size > 0) {
+          const handledBundle = await processResourceMapBundle(looseMap, files[0].name.replace(/\.[^.]+$/, ''));
+          if (!handledBundle) {
+            for (const [fname, buf] of looseMap.entries()) {
+              if (!(buf instanceof ArrayBuffer)) continue;
+              const low = fname.toLowerCase();
+              if (low.endsWith('.dds')) importDdsBuffer(buf, fname);
+              else if (low.endsWith('.buf')) importBufBuffer(buf, fname);
+            }
+          }
+        }
+      } catch (err) {
+        console.error(err);
+        showToast('Gagal mengimpor file: ' + (err.message || err), true);
+      } finally {
+        e.target.value = '';
+      }
+    };
+
+    // Tombol Kontrol Daftar Bagian & Utilitas
+    document.getElementById('btn-chk-all').onclick = () => {
+      parts.forEach(p => { p.checked = true; p.obj.visible = true; });
+      renderPartList();
+    };
+    document.getElementById('btn-chk-none').onclick = () => {
+      parts.forEach(p => { p.checked = false; p.obj.visible = false; });
+      renderPartList();
+    };
+    document.getElementById('btn-hide-variants').onclick = () => {
+      let hiddenCount = 0;
+      parts.forEach(p => {
+        if (p.isVariant || /\|/.test(p.label)) {
+          p.checked = false;
+          p.obj.visible = false;
+          hiddenCount++;
+        }
+      });
+      renderPartList();
+      showToast(hiddenCount ? `${hiddenCount} sub-mesh opsional disembunyikan.` : 'Tidak ada sub-mesh opsional.');
+    };
+
+    document.getElementById('btn-reset').onclick = () => {
+      sharedTransform = { px: 0, py: 0, pz: 0, rx: 0, ry: 0, rz: 0, su: 1, sx: 1, sy: 1, sz: 1 };
+      ['px', 'py', 'pz', 'rx', 'ry', 'rz', 'su', 'sx', 'sy', 'sz'].forEach(key => {
+        const defVal = key.startsWith('s') ? 1 : 0;
+        document.getElementById(key).value = defVal;
+        const valEl = document.getElementById('v-' + key);
+        if (key.startsWith('r')) valEl.textContent = '0°';
+        else if (key.startsWith('s')) valEl.textContent = '1.00';
+        else valEl.textContent = '0.000';
+      });
+      getCheckedParts().forEach(p => {
+        p.state = { px: 0, py: 0, pz: 0, rx: 0, ry: 0, rz: 0, su: 1, sx: 1, sy: 1, sz: 1 };
+        applyTransformToPart(p);
+      });
+      showToast('Transformasi bagian aktif direset.');
+    };
+
+    document.getElementById('btn-wire').onclick = (e) => {
+      wireOn = !wireOn;
+      e.target.classList.toggle('active', wireOn);
+      parts.forEach(p => {
+        const mats = Array.isArray(p.obj.material) ? p.obj.material : [p.obj.material];
+        mats.forEach(m => { if (m) m.wireframe = wireOn; });
+      });
+    };
+
+    document.getElementById('btn-skel').onclick = (e) => {
+      skelOn = !skelOn;
+      e.target.classList.toggle('active', skelOn);
+      skelHelpers.forEach(h => {
+        if (h.userData.targetObj) h.userData.targetObj.updateMatrixWorld(true);
+        if (typeof h.update === 'function') h.update();
+        h.visible = skelOn;
+      });
+      if (skelOn && !skelHelpers.length) {
+        showToast('Model yang dimuat tidak memiliki data skeleton/bone.', true);
+      }
+    };
+
+    document.getElementById('btn-bg').onclick = (e) => {
+      lightBg = !lightBg;
+      e.target.classList.toggle('active', lightBg);
+      const hex = lightBg ? '#e2e8f0' : '#14161b';
+      document.getElementById('bg-color-picker').value = hex;
+      scene.background.set(hex);
+    };
+    document.getElementById('bg-color-picker').oninput = (e) => {
+      scene.background.set(e.target.value);
+    };
+    document.getElementById('l-amb').oninput = (e) => {
+      hemiLight.intensity = parseFloat(e.target.value);
+      document.getElementById('v-l-amb').textContent = hemiLight.intensity.toFixed(1);
+    };
+    document.getElementById('l-dir').oninput = (e) => {
+      frontLight.intensity = parseFloat(e.target.value);
+      document.getElementById('v-l-dir').textContent = frontLight.intensity.toFixed(1);
+    };
+    document.getElementById('l-rim').oninput = (e) => {
+      rimLight.intensity = parseFloat(e.target.value);
+      document.getElementById('v-l-rim').textContent = rimLight.intensity.toFixed(1);
+    };
+
+    // Ekspor GLB, FBX, dan MHGU ARC
+    document.getElementById('btn-save').onclick = () => {
+      if (!parts.length) return showToast('Belum ada model 3D untuk disimpan.', true);
+      showToast('Mengekspor GLB...');
+      setTimeout(() => {
+        const clone = workspaceGroup.clone(true);
+        clone.updateMatrixWorld(true);
+        const exporter = new GLTFExporter();
+        exporter.parse(clone, (res) => {
+          const blob = new Blob([res], { type: 'model/gltf-binary' });
+          const sizeKb = (blob.size / 1024).toFixed(1);
+          downloadBlobFile(blob, `Kitbash_Export_${sizeKb}KB.glb`, 'GLB 3D Model', 'model/gltf-binary', '.glb');
+        }, (err) => {
+          console.error(err);
+          showToast('Gagal mengekspor GLB.', true);
+        }, { binary: true, onlyVisible: true, maxTextureSize: 1024 });
+      }, 30);
+    };
+
+    document.getElementById('btn-save-fbx').onclick = () => {
+      if (!parts.length) return showToast('Belum ada model 3D untuk disimpan.', true);
+      const fbxText = exportWorkspaceToFbxAscii(workspaceGroup);
+      const blob = new Blob([fbxText], { type: 'application/octet-stream' });
+      downloadBlobFile(blob, 'Kitbash_Export.fbx', 'Autodesk FBX 3D Model', 'application/octet-stream', '.fbx');
+    };
+
+    document.getElementById('btn-save-arc').onclick = async () => {
+      if (!activeArcArchive) return showToast('Tidak ada arsip .ARC aktif.', true);
+      showToast('Mengemas ulang arsip MHGU .ARC...');
+      const blob = await repackActiveArcArchive();
+      if (blob) {
+        downloadBlobFile(blob, activeArcArchive.fileName || 'Repacked_MHGU.arc', 'MHGU ARC Archive', 'application/octet-stream', '.arc');
+      }
+    };
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      if (skelOn && skelHelpers.length) {
+        const tmpPos = new THREE.Vector3();
+        skelHelpers.forEach(h => {
+          if (!h.visible) return;
+          if (typeof h.update === 'function') h.update();
+          const jp = h.userData.jointPoints;
+          const bones = h.userData.bones;
+          if (jp && bones && bones.length) {
+            const posAttr = jp.geometry.attributes.position;
+            for (let i = 0; i < bones.length; i++) {
+              bones[i].getWorldPosition(tmpPos);
+              posAttr.setXYZ(i, tmpPos.x, tmpPos.y, tmpPos.z);
+            }
+            posAttr.needsUpdate = true;
+          }
+        });
+      }
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    // =========================================================================
+    // PWA (PROGRESSIVE WEB APP) — MANIFEST, SERVICE WORKER & INSTALL PROMPT
+    // =========================================================================
+    const appIconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+      <rect width="192" height="192" rx="36" fill="#14161b"/>
+      <polygon points="96,28 158,64 158,128 96,164 34,128 34,64" fill="#2563eb" opacity="0.22" stroke="#3b82f6" stroke-width="6"/>
+      <polygon points="96,28 158,64 96,100 34,64" fill="#3b82f6"/>
+      <polygon points="96,100 158,64 158,128 96,164" fill="#1d4ed8"/>
+      <polygon points="96,100 34,64 34,128 96,164" fill="#60a5fa"/>
+    </svg>`;
+    const appIconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(appIconSvg);
+
+    const manifestObj = {
+      name: '3D Kitbash & Sculpt Editor',
+      short_name: 'Kitbash 3D',
+      description: 'Editor 3D Kitbash, Sculpt, dan Skeleton Viewer berbasis Web.',
+      start_url: './',
+      display: 'standalone',
+      background_color: '#14161b',
+      theme_color: '#14161b',
+      icons: [
+        { src: appIconUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
+        { src: appIconUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+      ]
+    };
+    const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+    const manifestLink = document.createElement('link');
+    manifestLink.rel = 'manifest';
+    manifestLink.href = URL.createObjectURL(manifestBlob);
+    document.head.appendChild(manifestLink);
+
+    const appleIconLink = document.createElement('link');
+    appleIconLink.rel = 'apple-touch-icon';
+    appleIconLink.href = appIconUrl;
+    document.head.appendChild(appleIconLink);
+
+    let deferredInstallPrompt = null;
+    const installBtn = document.getElementById('btn-install-app');
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      if (installBtn) installBtn.style.display = 'inline-block';
+    });
+
+    if (installBtn) {
+      installBtn.addEventListener('click', async () => {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice && choice.outcome === 'accepted') {
+          showToast('Menginstal aplikasi Kitbash 3D...');
+        }
+        deferredInstallPrompt = null;
+        installBtn.style.display = 'none';
+      });
+    }
+
+    window.addEventListener('appinstalled', () => {
+      if (installBtn) installBtn.style.display = 'none';
+      showToast('Aplikasi Kitbash 3D berhasil diinstal!');
+    });
+
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      const swCode = `
+        self.addEventListener('install', (e) => self.skipWaiting());
+        self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+        self.addEventListener('fetch', (e) => e.respondWith(fetch(e.request).catch(() => caches.match(e.request))));
+      `;
+      const swBlob = new Blob([swCode], { type: 'text/javascript' });
+      navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+    }
+  </script>
+</body>
+</html>
